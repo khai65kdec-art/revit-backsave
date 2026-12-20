@@ -15,7 +15,7 @@ BackSave moves a Revit model to an **older Revit version** (2027/2026/2025/2024/
 The .rvt format is closed. Revit cannot "Save As" an older version and no web page can write an older .rvt (revitdowngrade.com and rvtconvert.com both run a closed-source converter on a server). Only Revit itself writes valid .rvt files, so BackSave uses the Revit API: it reads everything in the newer Revit and rebuilds it in the older one.
 
 ### How to use
-1. Unzip `web/addin/RevitBackSave_<version>.zip` into `%AppData%\Autodesk\Revit\Addins\<version>\` for **both** the newer and the older Revit.
+1. Close Revit and double-click **`Install.cmd`**. It installs the add-in for every Revit 2022–2027 on the PC (or unzip `releases/RevitBackSave_<version>.zip` into `%AppData%\Autodesk\Revit\Addins\<version>\` by hand, for **both** the newer and the older Revit).
 2. Newer Revit: open the model → **BackSave** tab → **1. Export** → save the `.rbk` package. Say *Yes* to pictures for the report.
 3. Older Revit: File → New → Project from your company template (turn on worksharing first if you want to keep worksets) → **2. Rebuild** → choose the `.rbk` and, ideally, the family library folder of the older version.
 4. Save As `.rvt`. Next to it you get:
@@ -49,7 +49,36 @@ Create `%LOCALAPPDATA%\RevitBackSave\auto_<version>.json`, then start that Revit
 Progress goes to `auto_status.txt` in the same folder.
 
 ### Build
-Needs .NET SDK 8 and 10: `./build.sh` (or `./build.sh 2023 2025`). Output in `dist/`.
+Needs .NET SDK 8 and 10: `tools/build.sh` (or `tools/build.sh 2023 2025`). Source in `src/`, zips go to `releases/`.
+
+### Folder layout
+```
+Install.cmd      one-click install
+releases/        add-in zips, one per Revit version
+web/index.html   offline web tool
+src/             add-in source (C#)
+tools/           build and install scripts
+docs/            images
+Local/           your own test files and reports (ignored by git)
+```
+
+### Licence
+MIT, see [LICENSE](LICENSE). BackSave is written from scratch on the public Revit API. It contains no code, engine or files from revitdowngrade.com, rvtconvert.com or any other converter, and it is not affiliated with Autodesk. Revit is a trademark of Autodesk, Inc.
+
+### Support this project
+If BackSave saves you time, you can buy me a coffee:
+
+<img src="docs/donate-vietqr.png" width="200" alt="VietQR">
+
+| | |
+|---|---|
+| Bank | Military Commercial Joint Stock Bank (MB Bank) |
+| Account holder | NGUYEN SY KHAI |
+| Account number | 999262002 |
+| SWIFT code | MSCBVNVX |
+| Receiving currency | VND |
+
+If sending via Wise, please select VND as the receiving currency.
 
 ---
 
@@ -58,7 +87,7 @@ Needs .NET SDK 8 and 10: `./build.sh` (or `./build.sh 2023 2025`). Output in `di
 BackSave chuyển mô hình Revit về **bản cũ hơn** (2027/2026/2025/2024/2023 → thấp nhất 2022), giảm tối đa phần bị mất và báo rõ những gì không giữ được.
 
 **Cách dùng**
-1. Giải nén `web/addin/RevitBackSave_<version>.zip` vào `%AppData%\Autodesk\Revit\Addins\<version>\` cho **cả bản mới và bản cũ**.
+1. Tắt Revit, chạy **`Install.cmd`** (tự cài cho mọi bản Revit 2022–2027 trên máy), hoặc giải nén `releases/RevitBackSave_<version>.zip` vào `%AppData%\Autodesk\Revit\Addins\<version>\` cho **cả bản mới và bản cũ**.
 2. Revit bản mới: mở file → tab **BackSave** → **1. Export** → lưu gói `.rbk` (chọn *Yes* để chụp ảnh cho báo cáo).
 3. Revit bản cũ: File → New → Project từ template công ty (bật Worksharing trước nếu muốn giữ workset) → **2. Rebuild** → chọn `.rbk` và thư mục thư viện family của bản cũ.
 4. Save As `.rvt`. Cạnh file sẽ có `*_report.pdf`: mỗi đối tượng, view hoặc mục 2D không giữ trọn vẹn có ảnh minh họa (đối tượng tô đỏ, xung quanh xám mờ trong section box), vị trí (level, view, tọa độ mm), category/family/type và lý do. File `*_report.json` mở bằng `web/index.html` để lọc và xuất CSV.
@@ -66,3 +95,7 @@ BackSave chuyển mô hình Revit về **bản cũ hơn** (2027/2026/2025/2024/2
 **Giữ được:** level, grid, tường, sàn, trần, phòng, family (nếu có ở bản cũ) dạng gốc; các đối tượng còn lại giữ hình dạng, vật liệu và toàn bộ thông số; shared parameter (giữ GUID); mặt bằng, mặt cắt, mặt đứng, callout, drafting view, view 3D và camera render (vị trí mắt, phối cảnh, section box, crop), view range, tỷ lệ, kiểu hiển thị, ẩn/hiện category, view template, cài đặt render; sun settings, tọa độ địa lý, hướng bắc thực; text, detail line, filled region, tag, room tag, detail component; sheet, schedule; workset.
 
 **Chưa giữ được:** kích thước (dim), cao độ điểm, keynote, revision cloud, legend, link, nhóm; một phần nhỏ thông số. Tất cả đều có trong báo cáo PDF kèm ảnh.
+
+**Bản quyền:** MIT. BackSave được viết mới hoàn toàn trên Revit API công khai, không dùng mã nguồn, lõi chuyển đổi hay file nào của revitdowngrade.com, rvtconvert.com hay công cụ khác, và không liên quan tới Autodesk.
+
+**Ủng hộ dự án:** quét mã VietQR ở trên, hoặc chuyển khoản MB Bank, chủ tài khoản NGUYEN SY KHAI, số tài khoản 999262002 (SWIFT MSCBVNVX, nhận VND; gửi qua Wise thì chọn VND).

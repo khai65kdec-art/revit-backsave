@@ -1,4 +1,10 @@
+# Build output
 build/
 dist/
 *.user
 .vs/
+# Personal / local files: test models, backups, job files, logs, generated reports
+Local/
+*.rbk
+*_report.json
+*_report.pdf

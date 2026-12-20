@@ -1,0 +1,20 @@
+# Installs RevitBackSave for each Revit version found on this computer.
+$root = Split-Path -Parent $PSScriptRoot
+$releases = Join-Path $root 'releases'
+if (Get-Process Revit -ErrorAction SilentlyContinue) {
+    Write-Host 'Please close Revit first, then run Install.cmd again.' -ForegroundColor Yellow
+    exit 1
+}
+$done = 0
+foreach ($v in 2022..2027) {
+    $exe = "C:\Program Files\Autodesk\Revit $v\Revit.exe"
+    $zip = Join-Path $releases "RevitBackSave_$v.zip"
+    if (-not (Test-Path $exe) -or -not (Test-Path $zip)) { continue }
+    $target = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$v"
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    Expand-Archive -Path $zip -DestinationPath $target -Force
+    Write-Host "Revit $v : installed to $target" -ForegroundColor Green
+    $done++
+}
+if ($done -eq 0) { Write-Host 'No supported Revit version (2022-2027) was found.' -ForegroundColor Yellow }
+else { Write-Host 'Done. Start Revit and choose "Always Load" when asked about BackSave.' }
