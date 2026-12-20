@@ -1,4 +1,4 @@
-<img src="docs/logo.png" width="96" align="right" alt="BackSave">
+<p align="center"><img src="docs/logo.png" width="72" alt="BackSave"></p>
 
 # BackSave – Downgrade Revit files
 
