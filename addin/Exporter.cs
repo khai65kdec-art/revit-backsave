@@ -417,6 +417,18 @@ namespace RevitBackSave
                 center = Geo.P((bb.Min + bb.Max) / 2);
                 size = Geo.P(bb.Max - bb.Min);
             }
+            // Sub-elements such as balusters can report a bounding box in local coordinates:
+            // their insertion point is the reliable position.
+            if (e.Location is LocationPoint lp)
+            {
+                try
+                {
+                    var p = lp.Point;
+                    if (center == null || new XYZ(center[0], center[1], 0).DistanceTo(new XYZ(p.X, p.Y, 0)) > Math.Max(10, size != null ? Math.Max(size[0], size[1]) * 2 : 10))
+                        center = Geo.P(new XYZ(p.X, p.Y, center != null ? center[2] : p.Z));
+                }
+                catch { }
+            }
             level = LevelName(e, center != null ? center[2] : (double?)null);
         }
 

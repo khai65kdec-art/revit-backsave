@@ -19,7 +19,7 @@ namespace RevitBackSave
     public static class ReportPdf
     {
         const int W = 1240, H = 1754;            // A4 at 150 dpi
-        const int Margin = 70, CardH = 300, Img = 270;
+        const int Margin = 70, CardH = 330, Img = 300;
         const int MaxLostCards = 600;
 
         public static void Write(string pdfPath, ImportReport r, ZipArchive zip)
@@ -85,10 +85,38 @@ namespace RevitBackSave
                 {
                     s.CopyTo(ms);
                     ms.Position = 0;
-                    using (var tmp = new Bitmap(ms)) return new Bitmap(tmp);
+                    using (var tmp = new Bitmap(ms)) return Trim(tmp);
                 }
             }
             catch { return null; }
+        }
+
+        /// <summary>Crops the white margin around a picture so the element fills the frame.</summary>
+        static Bitmap Trim(Bitmap src)
+        {
+            var bmp = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp)) { g.Clear(Color.White); g.DrawImage(src, 0, 0, src.Width, src.Height); }
+            var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var px = new int[data.Stride / 4 * bmp.Height];
+            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, px, 0, px.Length);
+            int stride = data.Stride / 4;
+            bmp.UnlockBits(data);
+            int minX = bmp.Width, minY = bmp.Height, maxX = -1, maxY = -1;
+            for (int y = 0; y < bmp.Height; y++)
+                for (int x = 0; x < bmp.Width; x++)
+                {
+                    int c = px[y * stride + x];
+                    int r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255;
+                    if (r > 245 && gg > 245 && b > 245) continue;
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                }
+            if (maxX < 0) return bmp;
+            int pad = 6;
+            var rect = Rectangle.FromLTRB(Math.Max(0, minX - pad), Math.Max(0, minY - pad), Math.Min(bmp.Width, maxX + pad + 1), Math.Min(bmp.Height, maxY + pad + 1));
+            var cropped = bmp.Clone(rect, PixelFormat.Format32bppArgb);
+            bmp.Dispose();
+            return cropped;
         }
 
         class Painter
@@ -130,7 +158,7 @@ namespace RevitBackSave
                 {
                     var enc = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
                     var p = new EncoderParameters(1);
-                    p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 85L);
+                    p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 72L);
                     _bmp.Save(ms, enc, p);
                     _pages.Add(ms.ToArray());
                 }
@@ -206,7 +234,7 @@ namespace RevitBackSave
                 _g.DrawRectangle(_line, Margin, top, W - 2 * Margin, CardH);
                 // picture
                 var box = new Rectangle(Margin + 14, top + 14, Img, Img);
-                using (var bg = new SolidBrush(Color.FromArgb(246, 247, 249))) _g.FillRectangle(bg, box);
+                _g.DrawRectangle(_line, box);
                 if (image != null)
                 {
                     double k = Math.Min((double)Img / image.Width, (double)Img / image.Height);

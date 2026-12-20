@@ -51,6 +51,10 @@ namespace RevitBackSave
                             view.DisplayStyle = DisplayStyle.ShadingWithEdges;
                             view.DetailLevel = ViewDetailLevel.Fine;
                             try { view.Name = "BackSave preview"; } catch { }
+                            foreach (var bic in new[] { BuiltInCategory.OST_Levels, BuiltInCategory.OST_Grids, BuiltInCategory.OST_SectionBox, BuiltInCategory.OST_ProjectBasePoint, BuiltInCategory.OST_SharedBasePoint })
+                            {
+                                try { view.SetCategoryHidden(new ElementId(bic), true); } catch { }
+                            }
                         });
 
                         // 1) elements, most likely to need a picture first
@@ -70,7 +74,7 @@ namespace RevitBackSave
                             bool ok = Tx(() =>
                             {
                                 if (previous != null) view.SetElementOverrides(previous, new OverrideGraphicSettings());
-                                double r = Math.Max(3.0, Math.Max(d.Size[0], Math.Max(d.Size[1], d.Size[2])) * 0.75);
+                                double r = Math.Max(1.5, Math.Max(d.Size[0], Math.Max(d.Size[1], d.Size[2])) * 0.6);
                                 var c = Geo.X(d.Center);
                                 view.SetSectionBox(new BoundingBoxXYZ { Min = c - new XYZ(r, r, r), Max = c + new XYZ(r, r, r) });
                                 view.SetElementOverrides(id, ogs);
