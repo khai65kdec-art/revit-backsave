@@ -35,7 +35,7 @@ The .rvt format is closed. Revit cannot "Save As" an older version and no web pa
 - Dimensions, spot elevations, keynotes, revision clouds, legends, area plans, walkthroughs, links and groups are not rebuilt (group members are kept, ungrouped). Each is listed in the PDF with a picture.
 - Special schedules (key schedules, notes blocks...) and a small share of parameter values (61 of 1,132 in testing) are not reproduced.
 - Elements kept as shapes are heavier than families, so the rebuilt file can be larger (6.4 MB → 39 MB in testing).
-- PDF pages are images (text is not selectable). Use the JSON/CSV to search.
+- The PDF uses real text (selectable, sharp at any zoom) in the Windows font Segoe UI or Arial; pictures are embedded at full resolution.
 - Structural models with Steel Connections can freeze Revit 2027 on open if SQL Server Express LocalDB is broken (a Revit installation issue; repair LocalDB).
 
 ### Tested

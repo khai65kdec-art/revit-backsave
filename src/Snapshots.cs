@@ -99,7 +99,7 @@ namespace RevitBackSave
                                         if (_doc.GetElement(mid) is Material mat && mat.Transparency > 0)
                                             try { mat.Transparency = 0; } catch { }
                                 });
-                                if (ok) png = Export(view.Id, "e" + d.Id, 420);
+                                if (ok) png = Export(view.Id, "e" + d.Id, 720);
                             });
                             if (png == null) continue;
                             d.Image = "images/" + d.Id + ".png";
@@ -138,7 +138,7 @@ namespace RevitBackSave
                                     v.SetElementOverrides(el.Id, red);
                                 });
                                 Tx(() => CropAround(v, el));
-                                png = Export(v.Id, "a" + itemId, 700);
+                                png = Export(v.Id, "a" + itemId, 1000);
                             });
                             if (png == null) continue;
                             string key = "images/a" + itemId + ".png";
