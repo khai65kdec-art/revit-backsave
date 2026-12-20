@@ -6,7 +6,7 @@
 
 Open a Revit 2027 model in Revit 2026 (or any older version down to 2022). BackVer rebuilds the model in the older Revit, keeps as much as possible, and gives you a short PDF and an Excel list of everything that could not be kept.
 
-<p align="center"><img src="docs/readme/report-card.jpg" width="400" alt="Report summary"> <img src="docs/readme/report-overview.jpg" width="368" alt="Overview plan: red = not transferred, orange = kept as a shape"></p>
+<p align="center"><img src="docs/readme/report-preview.jpg" width="820" alt="Report: summary page and overview plan (red = not transferred, orange = kept as a shape)"></p>
 
 **[⬇ Download the latest release](https://github.com/khai65kdec-art/revit-backver/releases/latest)** · Windows · Revit 2022–2027 · free, MIT licence
 
