@@ -205,7 +205,8 @@ namespace RevitBackSave
                 Try("visual style", () => view.DisplayStyle = (DisplayStyle)v.DisplayStyle);
                 if (view is View3D v3) Try("3D settings", () => Apply3D(v3, v));
                 // Crop after the 3D camera is in place, because the crop box is expressed in the view's own coordinates.
-                if (v.Crop != null)
+                // An uncropped view needs no crop box: the view shows everything anyway.
+                if (v.Crop != null && (v.CropActive || view is View3D pv && pv.IsPerspective))
                 {
                     // Three ways, most exact first; keep the first one Revit accepts.
                     var errs = new List<string>();
@@ -213,7 +214,7 @@ namespace RevitBackSave
                     for (int mode = 0; mode < 3 && !done; mode++)
                     {
                         done = Tx("BackSave: view crop region", () => ApplyCrop(view, v, mode));
-                        if (!done) errs.Add("try " + (mode + 1) + ": " + _lastError);
+                        if (!done) errs.Add("try " + (mode + 1) + ": " + (mode == 0 ? _lastDetail : _lastError));
                     }
                     if (!done) problems.Add("crop region (" + string.Join(" | ", errs) + ")");
                 }

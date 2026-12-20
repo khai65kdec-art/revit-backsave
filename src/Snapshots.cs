@@ -92,6 +92,9 @@ namespace RevitBackSave
                                     var c = Geo.X(d.Center);
                                     view.SetSectionBox(new BoundingBoxXYZ { Min = c - new XYZ(r, r, r), Max = c + new XYZ(r, r, r) });
                                     view.SetElementOverrides(id, ogs);
+                                    // Glass keeps its material transparency in shaded mode whatever the override says.
+                                    // Hidden line draws it opaque, so the red fill shows; the ghosting still applies.
+                                    if (Glassy(_doc.GetElement(id))) view.DisplayStyle = DisplayStyle.HLR;
                                 });
                                 if (ok) png = Export(view.Id, "e" + d.Id, 420);
                             });
@@ -201,13 +204,21 @@ namespace RevitBackSave
             v.CropBoxVisible = false;
         }
 
+        static bool Glassy(Element e)
+        {
+            var c = e?.Category?.Id;
+            if (c == null) return false;
+            long v = Ids.Of(c);
+            return v == (long)BuiltInCategory.OST_CurtainWallPanels || v == (long)BuiltInCategory.OST_Windows
+                || v == (long)BuiltInCategory.OST_Doors && (e.Name ?? "").IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         OverrideGraphicSettings Highlight()
         {
             var red = new Color(230, 30, 30);
             var o = new OverrideGraphicSettings();
             o.SetHalftone(false);
-            // 1 % rather than 0: 0 counts as "no override" and glass would keep its material transparency.
-            o.SetSurfaceTransparency(1);
+            o.SetSurfaceTransparency(0);
             o.SetProjectionLineColor(red);
             o.SetProjectionLineWeight(6);
             var solid = SolidFill();
@@ -215,8 +226,6 @@ namespace RevitBackSave
             {
                 o.SetSurfaceForegroundPatternId(solid.Id);
                 o.SetSurfaceForegroundPatternColor(red);
-                o.SetSurfaceBackgroundPatternId(solid.Id);
-                o.SetSurfaceBackgroundPatternColor(red);
                 o.SetCutForegroundPatternId(solid.Id);
                 o.SetCutForegroundPatternColor(red);
             }

@@ -28,6 +28,7 @@ namespace RevitBackSave
         readonly List<Tuple<ElementId, ElementData, bool>> _paramJobs = new List<Tuple<ElementId, ElementData, bool>>();
         Dictionary<string, string> _rfaIndex;
         string _lastError;
+        string _lastDetail;
 
         public Importer(Document doc, ZipArchive zip, string familyLibrary)
         {
@@ -103,6 +104,8 @@ namespace RevitBackSave
                 try { body(); }
                 catch (Exception ex)
                 {
+                    _lastDetail = ex.ToString().Replace("\r", "").Replace("\n", " / ");
+                    if (_lastDetail.Length > 400) _lastDetail = _lastDetail.Substring(0, 400);
                     _lastError = ex.GetType().Name + (string.IsNullOrWhiteSpace(ex.Message) ? "" : ": " + ex.Message.Split('\n')[0].Trim())
                         + (ex is ArgumentException ae && ae.ParamName != null ? " [" + ae.ParamName + "]" : "");
                     if (t.GetStatus() == TransactionStatus.Started) t.RollBack();
