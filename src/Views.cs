@@ -205,8 +205,18 @@ namespace RevitBackSave
                 Try("visual style", () => view.DisplayStyle = (DisplayStyle)v.DisplayStyle);
                 if (view is View3D v3) Try("3D settings", () => Apply3D(v3, v));
                 // Crop after the 3D camera is in place, because the crop box is expressed in the view's own coordinates.
-                if (v.Crop != null && !Tx("BackSave: view crop region", () => ApplyCrop(view, v, true)))
-                    Try("crop region", () => ApplyCrop(view, v, false));
+                if (v.Crop != null)
+                {
+                    // Three ways, most exact first; keep the first one Revit accepts.
+                    var errs = new List<string>();
+                    bool done = false;
+                    for (int mode = 0; mode < 3 && !done; mode++)
+                    {
+                        done = Tx("BackSave: view crop region", () => ApplyCrop(view, v, mode));
+                        if (!done) errs.Add("try " + (mode + 1) + ": " + _lastError);
+                    }
+                    if (!done) problems.Add("crop region (" + string.Join(" | ", errs) + ")");
+                }
                 if (view is ViewPlan plan && v.Range.Count > 0) Try("view range", () => ApplyRange(plan, v));
                 if (v.HiddenCategories.Count > 0) Try("visibility", () =>
                 {
@@ -304,7 +314,7 @@ namespace RevitBackSave
             return ev;
         }
 
-        void ApplyCrop(View view, ViewData v, bool withDepth)
+        void ApplyCrop(View view, ViewData v, int mode)
         {
             var src = ViewIO.Box(v.Crop);
             var cur = view.CropBox;
@@ -327,7 +337,10 @@ namespace RevitBackSave
                 };
             }
             // Second try: keep the new view's own near/far depth and only match the 2D frame.
-            if (!withDepth) { nb.Min = new XYZ(nb.Min.X, nb.Min.Y, cur.Min.Z); nb.Max = new XYZ(nb.Max.X, nb.Max.Y, cur.Max.Z); }
+            // mode 1: keep the new view's own near/far depth and only match the 2D frame.
+            // mode 2: the camera is already matched, so the original frame in view coordinates can be used as is.
+            if (mode == 1) { nb.Min = new XYZ(nb.Min.X, nb.Min.Y, cur.Min.Z); nb.Max = new XYZ(nb.Max.X, nb.Max.Y, cur.Max.Z); }
+            if (mode == 2) nb = new BoundingBoxXYZ { Transform = cur.Transform, Min = new XYZ(src.Min.X, src.Min.Y, cur.Min.Z), Max = new XYZ(src.Max.X, src.Max.Y, cur.Max.Z) };
             if (v.CropActive || view is View3D p3 && p3.IsPerspective) view.CropBoxActive = true;
             view.CropBox = nb;
             view.CropBoxActive = v.CropActive || view is View3D q3 && q3.IsPerspective;

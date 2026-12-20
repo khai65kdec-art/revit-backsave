@@ -206,7 +206,8 @@ namespace RevitBackSave
             var red = new Color(230, 30, 30);
             var o = new OverrideGraphicSettings();
             o.SetHalftone(false);
-            o.SetSurfaceTransparency(0);
+            // 1 % rather than 0: 0 counts as "no override" and glass would keep its material transparency.
+            o.SetSurfaceTransparency(1);
             o.SetProjectionLineColor(red);
             o.SetProjectionLineWeight(6);
             var solid = SolidFill();
@@ -214,6 +215,8 @@ namespace RevitBackSave
             {
                 o.SetSurfaceForegroundPatternId(solid.Id);
                 o.SetSurfaceForegroundPatternColor(red);
+                o.SetSurfaceBackgroundPatternId(solid.Id);
+                o.SetSurfaceBackgroundPatternColor(red);
                 o.SetCutForegroundPatternId(solid.Id);
                 o.SetCutForegroundPatternColor(red);
             }
