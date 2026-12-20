@@ -20,7 +20,6 @@ namespace RevitBackVer
     {
         const double W = PdfDoc.W, H = PdfDoc.H; // A4 layout units (150 dpi)
         const int Margin = 70, CardH = 360, Img = 330;
-        const int MaxLostCards = 600;
 
         public static void Write(string pdfPath, ImportReport r, ZipArchive zip, string xlsxName)
         {
@@ -92,11 +91,9 @@ namespace RevitBackVer
             return l.Count <= 12 ? string.Join(", ", l) : string.Join(", ", l.Take(12)) + $" … and {l.Count - 12} more (see Excel)";
         }
 
-        static int StatusOrder(string s) => s == "failed" ? 0 : s == "geometry" ? 1 : 2;
         static string StatusLabel(string s) => s == "failed" ? "Not rebuilt" : s == "geometry" ? "Kept as shape" : s == "native" ? "Partly kept" : "Skipped";
         static (int, int, int) StatusColor(string s) => s == "failed" ? (185, 28, 28) : s == "geometry" ? (180, 83, 9) : s == "native" ? (21, 128, 61) : (55, 48, 163);
         static string Join(string a, string b) => string.Join(" : ", new[] { a, b }.Where(x => !string.IsNullOrEmpty(x)));
-        static string Xyz(double[] c) => c == null ? null : $"X {c[0] * 304.8:0}   Y {c[1] * 304.8:0}   Z {c[2] * 304.8:0}";
 
         static Bitmap Image(ZipArchive zip, string entry, bool trim)
         {
@@ -235,8 +232,6 @@ namespace RevitBackVer
                 _y += _pdf.TextBox(_reg, 16, Mute, Margin, _y, W - 2 * Margin, 3, note) + 20;
             }
 
-            public void Text(string t) { Need(40); _pdf.Text(_reg, 20, Ink, Margin, _y, t); _y += 40; }
-
             /// <summary>A large picture across the page with a caption (two per page).</summary>
             public void Figure(Bitmap image, string caption)
             {
@@ -322,8 +317,6 @@ namespace RevitBackVer
                     return ms.ToArray();
                 }
             }
-
-            public void Finish() { }
         }
     }
 
