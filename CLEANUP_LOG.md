@@ -14,6 +14,7 @@ Why files and old working notes were removed, so the same mistakes are not made 
 | `docs/readme/report-card.jpg`, `docs/readme/report-overview.jpg` | Merged into one balanced picture, `docs/readme/report-preview.jpg`. |
 | `src/PdfWriter.cs` (earlier) | Wrote each PDF page as one 150 dpi image, which looked blurry. Replaced by `src/PdfDoc.cs` (real text, embedded font). |
 | Work folder on the user's PC: `test\run1` … `test\run11` (~589 MB, moved to the Recycle Bin) | Output of earlier test runs; `run12` is the newest and the only one kept. |
+| Work folder: old zips (`BackSave_full.zip`, `RevitBackSave_2026/2027.zip`), old extracted `revit-backsave` folder, loose `index.html`/`README.md`, loose run3 files in `test\` (~54 MB, Recycle Bin) | Superseded by `BackVer_1.0.0.zip` and `run12`. `test\_backup_20261220` kept on purpose (user's choice). |
 | `ReportPdf`: `StatusOrder`, `Xyz`, `MaxLostCards`, `Painter.Text`, `Painter.Finish` | Left over from the one-card-per-element report; nothing calls them since the grouped report. |
 
 ### Old ideas dropped, and the lesson
@@ -35,7 +36,7 @@ Why files and old working notes were removed, so the same mistakes are not made 
 
 Ghi lại lý do bỏ file và các ghi chú cũ, để không lặp lại lỗi cũ.
 
-**File đã bỏ:** các thư mục test `run1` đến `run11` trên máy (~589 MB, đã vào Thùng rác, chỉ giữ `run12`), bản sao bố cục cũ trong thư mục dùng chung (`addin/`, `build.sh`, `web/addin`), các zip mang tên cũ BackSave, 2 ảnh README đã ghép thành `report-preview.jpg`, `PdfWriter.cs` (PDF dạng ảnh bị mờ), và các hàm không còn dùng trong `ReportPdf` từ thời mỗi đối tượng một thẻ.
+**File đã bỏ:** các thư mục test `run1` đến `run11` trên máy (~589 MB, đã vào Thùng rác, chỉ giữ `run12`), các zip cũ, thư mục `revit-backsave` cũ và file lẻ của run3 (~54 MB; giữ `test\_backup_20261220` theo lựa chọn của bạn), bản sao bố cục cũ trong thư mục dùng chung (`addin/`, `build.sh`, `web/addin`), các zip mang tên cũ BackSave, 2 ảnh README đã ghép thành `report-preview.jpg`, `PdfWriter.cs` (PDF dạng ảnh bị mờ), và các hàm không còn dùng trong `ReportPdf` từ thời mỗi đối tượng một thẻ.
 
 **Ý tưởng cũ đã bỏ và bài học:**
 - Tên "BackSave" tự đặt, không hỏi trước. Bài học: hỏi trước khi đặt tên.
