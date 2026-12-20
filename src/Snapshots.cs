@@ -92,9 +92,12 @@ namespace RevitBackSave
                                     var c = Geo.X(d.Center);
                                     view.SetSectionBox(new BoundingBoxXYZ { Min = c - new XYZ(r, r, r), Max = c + new XYZ(r, r, r) });
                                     view.SetElementOverrides(id, ogs);
-                                    // Glass keeps its material transparency in shaded mode whatever the override says.
-                                    // Hidden line draws it opaque, so the red fill shows; the ghosting still applies.
-                                    if (Glassy(_doc.GetElement(id))) view.DisplayStyle = DisplayStyle.HLR;
+                                    // Glass keeps its material transparency whatever the override says, so make the
+                                    // subject's own materials opaque for this one picture (rolled back right after).
+                                    var el = _doc.GetElement(id);
+                                    foreach (var mid in el.GetMaterialIds(false))
+                                        if (_doc.GetElement(mid) is Material mat && mat.Transparency > 0)
+                                            try { mat.Transparency = 0; } catch { }
                                 });
                                 if (ok) png = Export(view.Id, "e" + d.Id, 420);
                             });
@@ -202,15 +205,6 @@ namespace RevitBackSave
             v.CropBoxActive = true;
             v.CropBox = nb;
             v.CropBoxVisible = false;
-        }
-
-        static bool Glassy(Element e)
-        {
-            var c = e?.Category?.Id;
-            if (c == null) return false;
-            long v = Ids.Of(c);
-            return v == (long)BuiltInCategory.OST_CurtainWallPanels || v == (long)BuiltInCategory.OST_Windows
-                || v == (long)BuiltInCategory.OST_Doors && (e.Name ?? "").IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         OverrideGraphicSettings Highlight()

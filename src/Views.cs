@@ -17,8 +17,12 @@ namespace RevitBackSave
 
         public static BoundingBoxXYZ Box(BoxData d)
         {
+            // JSON rounding leaves the axes a hair off unit length / square, which Revit rejects: rebuild them exactly.
+            var z = Geo.X(d.BasisZ).Normalize();
+            var x = Geo.X(d.BasisY).CrossProduct(z).Normalize();
+            var y = z.CrossProduct(x).Normalize();
             var t = Transform.Identity;
-            t.Origin = Geo.X(d.Origin); t.BasisX = Geo.X(d.BasisX); t.BasisY = Geo.X(d.BasisY); t.BasisZ = Geo.X(d.BasisZ);
+            t.Origin = Geo.X(d.Origin); t.BasisX = x; t.BasisY = y; t.BasisZ = z;
             return new BoundingBoxXYZ { Transform = t, Min = Geo.X(d.Min), Max = Geo.X(d.Max) };
         }
 
