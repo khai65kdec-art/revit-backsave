@@ -13,6 +13,7 @@ Why files and old working notes were removed, so the same mistakes are not made 
 | `RevitBackSave_2026.zip`, `RevitBackSave_2027.zip` (shared folder) | Builds under the old name BackSave. Replaced by `releases/RevitBackVer_<year>.zip` and the `BackVer_1.0.0` release. |
 | `docs/readme/report-card.jpg`, `docs/readme/report-overview.jpg` | Merged into one balanced picture, `docs/readme/report-preview.jpg`. |
 | `src/PdfWriter.cs` (earlier) | Wrote each PDF page as one 150 dpi image, which looked blurry. Replaced by `src/PdfDoc.cs` (real text, embedded font). |
+| Work folder on the user's PC: `test\run1` … `test\run11` (~589 MB, moved to the Recycle Bin) | Output of earlier test runs; `run12` is the newest and the only one kept. |
 | `ReportPdf`: `StatusOrder`, `Xyz`, `MaxLostCards`, `Painter.Text`, `Painter.Finish` | Left over from the one-card-per-element report; nothing calls them since the grouped report. |
 
 ### Old ideas dropped, and the lesson
@@ -34,7 +35,7 @@ Why files and old working notes were removed, so the same mistakes are not made 
 
 Ghi lại lý do bỏ file và các ghi chú cũ, để không lặp lại lỗi cũ.
 
-**File đã bỏ:** bản sao bố cục cũ trong thư mục dùng chung (`addin/`, `build.sh`, `web/addin`), các zip mang tên cũ BackSave, 2 ảnh README đã ghép thành `report-preview.jpg`, `PdfWriter.cs` (PDF dạng ảnh bị mờ), và các hàm không còn dùng trong `ReportPdf` từ thời mỗi đối tượng một thẻ.
+**File đã bỏ:** các thư mục test `run1` đến `run11` trên máy (~589 MB, đã vào Thùng rác, chỉ giữ `run12`), bản sao bố cục cũ trong thư mục dùng chung (`addin/`, `build.sh`, `web/addin`), các zip mang tên cũ BackSave, 2 ảnh README đã ghép thành `report-preview.jpg`, `PdfWriter.cs` (PDF dạng ảnh bị mờ), và các hàm không còn dùng trong `ReportPdf` từ thời mỗi đối tượng một thẻ.
 
 **Ý tưởng cũ đã bỏ và bài học:**
 - Tên "BackSave" tự đặt, không hỏi trước. Bài học: hỏi trước khi đặt tên.
