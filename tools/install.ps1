@@ -5,6 +5,8 @@ if (Get-Process Revit -ErrorAction SilentlyContinue) {
     Write-Host 'Please close Revit first, then run Install.cmd again.' -ForegroundColor Yellow
     exit 1
 }
+# Files downloaded from the internet are marked as blocked; .NET refuses to load a blocked DLL.
+Get-ChildItem -Path $root -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
 $done = 0
 foreach ($v in 2022..2027) {
     $exe = "C:\Program Files\Autodesk\Revit $v\Revit.exe"
@@ -13,6 +15,7 @@ foreach ($v in 2022..2027) {
     $target = Join-Path $env:APPDATA "Autodesk\Revit\Addins\$v"
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     Expand-Archive -Path $zip -DestinationPath $target -Force
+    Get-ChildItem -Path $target -Filter 'RevitBackSave*' | Unblock-File -ErrorAction SilentlyContinue
     Write-Host "Revit $v : installed to $target" -ForegroundColor Green
     $done++
 }

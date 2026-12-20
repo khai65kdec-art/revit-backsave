@@ -1,0 +1,35 @@
+name: Bug report
+description: Something went wrong or was not kept / Có lỗi hoặc nội dung không được giữ
+labels: [bug]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: BackSave version
+      description: From the release you downloaded, e.g. 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: revit
+    attributes:
+      label: Revit versions
+      description: Newer → older, with update, e.g. 2027.1 → 2026.4
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got / Bạn làm gì, mong đợi gì, kết quả ra sao
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Report or log
+      description: Attach `*_report.json` (or the PDF), and `auto_status.txt` if you used unattended mode. Do not attach confidential models.
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots
+      description: Error dialogs or the part of the model that looks wrong.
