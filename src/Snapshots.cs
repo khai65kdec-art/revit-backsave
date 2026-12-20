@@ -66,13 +66,16 @@ namespace RevitBackSave
                             .Where(d => d.Center != null && d.Size != null)
                             .ToList();
                         // Everything in the view is greyed and see-through; only the subject is solid red.
+                        // Ghost is set per element, not per category: an element override cannot switch off a
+                        // category's halftone or transparency, so the subject would stay pale. Replacing the
+                        // subject's own element override with solid red gives a clean, opaque highlight.
                         Tx(() =>
                         {
                             var ghost = Ghost();
-                            foreach (Category c in _doc.Settings.Categories)
+                            foreach (var e in new FilteredElementCollector(_doc, view.Id).WhereElementIsNotElementType())
                             {
-                                if (c.CategoryType != CategoryType.Model) continue;
-                                try { view.SetCategoryOverrides(c.Id, ghost); } catch { }
+                                if (e.Category == null || e.Category.CategoryType != CategoryType.Model) continue;
+                                try { view.SetElementOverrides(e.Id, ghost); } catch { }
                             }
                         });
                         foreach (var d in candidates)
@@ -118,12 +121,14 @@ namespace RevitBackSave
                                 {
                                     var half = new OverrideGraphicSettings();
                                     half.SetHalftone(true);
-                                    foreach (Category c in _doc.Settings.Categories)
-                                        try { v.SetCategoryOverrides(c.Id, half); } catch { }
+                                    foreach (var e in new FilteredElementCollector(_doc, v.Id).WhereElementIsNotElementType())
+                                        if (e.Id != el.Id) try { v.SetElementOverrides(e.Id, half); } catch { }
                                     var red = new OverrideGraphicSettings();
-                                    red.SetHalftone(false);
-                                    red.SetProjectionLineColor(new Color(230, 30, 30));
-                                    red.SetProjectionLineWeight(8);
+                                    var rc = new Color(230, 30, 30);
+                                    red.SetProjectionLineColor(rc);
+                                    red.SetProjectionLineWeight(10);
+                                    var solid = SolidFill();
+                                    if (solid != null) { red.SetSurfaceForegroundPatternId(solid.Id); red.SetSurfaceForegroundPatternColor(rc); }
                                     v.SetElementOverrides(el.Id, red);
                                 });
                                 Tx(() => CropAround(v, el));

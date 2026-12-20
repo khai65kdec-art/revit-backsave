@@ -203,9 +203,11 @@ namespace RevitBackSave
                     Try("scale", () => view.Scale = v.Scale);
                 Try("detail level", () => view.DetailLevel = (ViewDetailLevel)v.DetailLevel);
                 Try("visual style", () => view.DisplayStyle = (DisplayStyle)v.DisplayStyle);
-                if (v.Crop != null) Try("crop region", () => ApplyCrop(view, v));
-                if (view is ViewPlan plan && v.Range.Count > 0) Try("view range", () => ApplyRange(plan, v));
                 if (view is View3D v3) Try("3D settings", () => Apply3D(v3, v));
+                // Crop after the 3D camera is in place, because the crop box is expressed in the view's own coordinates.
+                if (v.Crop != null && !Tx("BackSave: view crop region", () => ApplyCrop(view, v, true)))
+                    Try("crop region", () => ApplyCrop(view, v, false));
+                if (view is ViewPlan plan && v.Range.Count > 0) Try("view range", () => ApplyRange(plan, v));
                 if (v.HiddenCategories.Count > 0) Try("visibility", () =>
                 {
                     foreach (var c in v.HiddenCategories)
@@ -302,7 +304,7 @@ namespace RevitBackSave
             return ev;
         }
 
-        void ApplyCrop(View view, ViewData v)
+        void ApplyCrop(View view, ViewData v, bool withDepth)
         {
             var src = ViewIO.Box(v.Crop);
             var cur = view.CropBox;
@@ -324,6 +326,8 @@ namespace RevitBackSave
                     Max = new XYZ(pts.Max(p => p.X), pts.Max(p => p.Y), pts.Max(p => p.Z)),
                 };
             }
+            // Second try: keep the new view's own near/far depth and only match the 2D frame.
+            if (!withDepth) { nb.Min = new XYZ(nb.Min.X, nb.Min.Y, cur.Min.Z); nb.Max = new XYZ(nb.Max.X, nb.Max.Y, cur.Max.Z); }
             if (v.CropActive || view is View3D p3 && p3.IsPerspective) view.CropBoxActive = true;
             view.CropBox = nb;
             view.CropBoxActive = v.CropActive || view is View3D q3 && q3.IsPerspective;

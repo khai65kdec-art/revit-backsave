@@ -103,7 +103,7 @@ namespace RevitBackSave
                 try { body(); }
                 catch (Exception ex)
                 {
-                    _lastError = ex.Message;
+                    _lastError = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
                     if (t.GetStatus() == TransactionStatus.Started) t.RollBack();
                     return false;
                 }
