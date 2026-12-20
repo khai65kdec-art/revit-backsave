@@ -121,7 +121,10 @@ namespace RevitBackSave
                             if (viewShots >= 150 || clock.Elapsed > Budget) break;
                             var best = g.GroupBy(x => x.ViewId).OrderByDescending(v => v.Count()).First();
                             var v = _doc.GetElement(Ids.To(best.Key)) as View;
-                            if (v == null || v.IsTemplate || !v.CanBePrinted) continue;
+                            if (v == null || v.IsTemplate || !v.CanBePrinted || v is View3D) continue;
+                            // Items a red override cannot show (sun path, work plane grid) or that are views themselves.
+                            var first = _doc.GetElement(Ids.To(best.First().Id));
+                            if (first == null || first is View || NoPicture.Contains(first.Category?.Name ?? "")) continue;
                             var els = best.Select(x => _doc.GetElement(Ids.To(x.Id))).Where(e => e != null).ToList();
                             if (els.Count == 0) continue;
                             byte[] png = null;
@@ -145,7 +148,10 @@ namespace RevitBackSave
                         foreach (var lvl in _m.Levels)
                         {
                             if (clock.Elapsed > Budget) break;
-                            var plan = plans.Where(p => Ids.Of(p.GenLevel.Id) == lvl.Id).OrderBy(p => p.Name.Length).FirstOrDefault();
+                            // Prefer the plan named like the level, avoid site plans (small and rotated).
+                            var plan = plans.Where(p => Ids.Of(p.GenLevel.Id) == lvl.Id)
+                                .OrderBy(p => p.Name == lvl.Name ? 0 : p.Name.IndexOf("site", StringComparison.OrdinalIgnoreCase) >= 0 ? 2 : 1)
+                                .ThenBy(p => p.Name.Length).FirstOrDefault();
                             if (plan == null) continue;
                             var red = _m.Lost.Where(l => l.LevelName == lvl.Name || _lostViews.TryGetValue(l.Id, out var lv) && lv == Ids.Of(plan.Id))
                                 .Select(l => Ids.To(l.Id)).ToList();
@@ -204,6 +210,8 @@ namespace RevitBackSave
 
         FillPatternElement SolidFill() => new FilteredElementCollector(_doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
             .FirstOrDefault(f => f.GetFillPattern().IsSolidFill);
+
+        static readonly HashSet<string> NoPicture = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Sun Path", "Work Plane Grid", "Raster Images" };
 
         static string Key(string cat, string fam, string type) => (cat ?? "") + "|" + (fam ?? "") + "|" + (type ?? "");
 
