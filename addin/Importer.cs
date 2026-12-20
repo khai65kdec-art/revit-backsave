@@ -1,0 +1,729 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
+using Autodesk.Revit.DB.Structure;
+
+namespace RevitBackSave
+{
+    /// <summary>
+    /// Runs in the OLDER Revit, inside a new project created from the user's template.
+    /// Rebuilds the model from a .rbk package. Native elements first; anything that cannot be
+    /// rebuilt natively becomes a DirectShape with the original geometry, category and parameters.
+    /// </summary>
+    public class Importer
+    {
+        readonly Document _doc;
+        readonly ZipArchive _zip;
+        readonly PackageModel _m;
+        readonly string _familyLib;
+        public readonly ImportReport Report = new ImportReport();
+
+        readonly Dictionary<long, ElementId> _map = new Dictionary<long, ElementId>();       // source id -> new id
+        readonly Dictionary<long, ElementId> _typeMap = new Dictionary<long, ElementId>();   // source host type id -> new type id
+        readonly Dictionary<string, ElementId> _mat = new Dictionary<string, ElementId>(StringComparer.OrdinalIgnoreCase);
+        readonly List<Tuple<ElementId, ElementData, bool>> _paramJobs = new List<Tuple<ElementId, ElementData, bool>>();
+        Dictionary<string, string> _rfaIndex;
+        string _lastError;
+
+        public Importer(Document doc, ZipArchive zip, string familyLibrary)
+        {
+            _doc = doc;
+            _zip = zip;
+            _familyLib = familyLibrary;
+            using (var s = zip.GetEntry("model.json").Open()) _m = Json.Read<PackageModel>(s);
+        }
+
+        public void Run()
+        {
+            Report.SourceFile = _m.SourceFile;
+            Report.SourceRevitVersion = _m.SourceRevitVersion;
+            Report.TargetRevitVersion = _doc.Application.VersionNumber;
+            Report.ImportedAt = DateTime.Now.ToString("s");
+            Report.NotMigrated = _m.NotMigrated;
+            Report.Lost = _m.Lost ?? new List<LostItem>();
+
+            using (var tg = new TransactionGroup(_doc, "BackSave: import"))
+            {
+                tg.Start();
+                Step("Materials", ImportMaterials);
+                Step("Worksets", ImportWorksets);
+                Step("Levels", ImportLevels);
+                Step("Grids", ImportGrids);
+                Step("Host types", ImportHostTypes);
+                Step("Walls", ImportWalls);
+                Step("Floors/ceilings", ImportSlabs);
+                Step("Family instances", ImportInstances);
+                Step("Rooms", ImportRooms);
+                Step("Other elements", ImportOthers);
+                Step("Parameters", ImportParameters);
+                Step("Views", ImportViews);
+                Step("Schedules", ImportSchedules);
+                Step("Sheets", ImportSheets);
+                tg.Assimilate();
+            }
+        }
+
+        void Step(string name, Action a)
+        {
+            try { a(); Report.Log.Add("OK: " + name); }
+            catch (Exception ex) { Report.Log.Add("ERROR in " + name + ": " + ex.Message); }
+        }
+
+        // ------------------------------------------------------------ transactions
+
+        class FailureSwallower : IFailuresPreprocessor
+        {
+            public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
+            {
+                bool error = false;
+                foreach (var f in fa.GetFailureMessages())
+                {
+                    if (f.GetSeverity() == FailureSeverity.Warning) fa.DeleteWarning(f);
+                    else error = true;
+                }
+                return error ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
+            }
+        }
+
+        bool Tx(string name, Action body)
+        {
+            using (var t = new Transaction(_doc, name))
+            {
+                var o = t.GetFailureHandlingOptions();
+                o.SetFailuresPreprocessor(new FailureSwallower());
+                o.SetClearAfterRollback(true);
+                t.SetFailureHandlingOptions(o);
+                t.Start();
+                try { body(); }
+                catch (Exception ex)
+                {
+                    _lastError = ex.Message;
+                    if (t.GetStatus() == TransactionStatus.Started) t.RollBack();
+                    return false;
+                }
+                var st = t.Commit();
+                if (st != TransactionStatus.Committed) { _lastError = "Revit rejected the element (" + st + ")"; return false; }
+                return true;
+            }
+        }
+
+        /// <summary>Create one element in its own transaction. Returns the new id or null.</summary>
+        ElementId Create(string name, Func<Element> create)
+        {
+            Element e = null;
+            _lastError = null;
+            bool ok = Tx(name, () => { e = create(); if (e == null) throw new Exception(_lastError ?? "not created"); });
+            return ok && e != null && e.IsValidObject ? e.Id : null;
+        }
+
+        void Add(ElementData d, string status, ElementId newId, string note)
+        {
+            Report.Items.Add(new ReportItem
+            {
+                SourceId = d.Id, UniqueId = d.UniqueId, Category = d.Category, Name = d.Name,
+                Status = status, NewId = newId != null ? Ids.Of(newId) : -1, Note = note,
+                Family = d.Family, Type = d.Type, LevelName = d.LevelName, Center = d.Center, Image = d.Image,
+            });
+            switch (status)
+            {
+                case "native": Report.Native++; break;
+                case "geometry": Report.Geometry++; break;
+                case "skipped": Report.Skipped++; break;
+                default: Report.Failed++; break;
+            }
+            if (newId != null)
+            {
+                _map[d.Id] = newId;
+                _paramJobs.Add(Tuple.Create(newId, d, status == "geometry"));
+            }
+        }
+
+        /// <summary>Native attempt, then DirectShape fallback, then report.</summary>
+        ElementId NativeOrGeometry(ElementData d, bool nativeOk, Func<Element> native, string note)
+        {
+            if (nativeOk)
+            {
+                var id = Create("BackSave: " + d.Category, native);
+                if (id != null) { Add(d, "native", id, note); return id; }
+                note = (note != null ? note + "; " : "") + "native rebuild failed: " + _lastError;
+            }
+            var gid = d.HasGeometry ? CreateDirectShape(d) : null;
+            if (gid != null) Add(d, "geometry", gid, note);
+            else Add(d, "failed", null, (note != null ? note + "; " : "") + (d.HasGeometry ? _lastError : "no geometry"));
+            return gid;
+        }
+
+        // ------------------------------------------------------------ lookups
+
+        ElementId Mapped(long srcId) => _map.TryGetValue(srcId, out var id) ? id : null;
+
+        Level LevelFor(long srcLevelId, double z)
+        {
+            var id = Mapped(srcLevelId);
+            if (id != null && _doc.GetElement(id) is Level l) return l;
+            var levels = new FilteredElementCollector(_doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(x => x.Elevation).ToList();
+            return levels.LastOrDefault(x => x.Elevation <= z + 1e-6) ?? levels.FirstOrDefault();
+        }
+
+        ElementId ResolveRef(ParamData d)
+        {
+            var id = Mapped(d.I);
+            if (id != null) return id;
+            if (d.RefName != null && _mat.TryGetValue(d.RefName, out var mid)) return mid;
+            return null;
+        }
+
+        IEnumerable<T> OfClass<T>() where T : Element => new FilteredElementCollector(_doc).OfClass(typeof(T)).Cast<T>();
+
+        // ------------------------------------------------------------ sections
+
+        void ImportMaterials()
+        {
+            foreach (var m in OfClass<Material>()) _mat[m.Name] = m.Id;
+            Tx("BackSave: materials", () =>
+            {
+                foreach (var md in _m.Materials)
+                {
+                    if (_mat.ContainsKey(md.Name)) continue;
+                    var id = Material.Create(_doc, md.Name);
+                    var mat = (Material)_doc.GetElement(id);
+                    if (md.Color != null) mat.Color = new Color((byte)md.Color[0], (byte)md.Color[1], (byte)md.Color[2]);
+                    mat.Transparency = md.Transparency;
+                    mat.Shininess = md.Shininess;
+                    mat.Smoothness = md.Smoothness;
+                    if (!string.IsNullOrEmpty(md.MaterialClass)) mat.MaterialClass = md.MaterialClass;
+                    foreach (var p in md.Params)
+                        if (!p.ReadOnly && p.Storage != "ElementId" && !Params.Skip.Contains(p.BuiltIn)) Params.Apply(Params.Find(mat, p), p, null);
+                    _mat[md.Name] = id;
+                }
+            });
+        }
+
+        void ImportWorksets()
+        {
+            if (!_doc.IsWorkshared) return;
+            var names = _m.Walls.Cast<ElementData>().Concat(_m.Slabs).Concat(_m.Instances).Concat(_m.Others).Concat(_m.Levels).Concat(_m.Grids)
+                .Select(x => x.Workset).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+            Tx("BackSave: worksets", () =>
+            {
+                foreach (var n in names)
+                    if (WorksetTable.IsWorksetNameUnique(_doc, n)) Workset.Create(_doc, n);
+            });
+        }
+
+        void ImportLevels()
+        {
+            var existing = OfClass<Level>().ToList();
+            foreach (var ld in _m.Levels.OrderBy(x => x.Elevation))
+            {
+                var match = existing.FirstOrDefault(x => x.Name == ld.Name);
+                if (match != null)
+                {
+                    Tx("BackSave: level", () => match.Elevation = ld.Elevation);
+                    Add(ld, "native", match.Id, "matched template level by name");
+                    continue;
+                }
+                var id = Create("BackSave: level", () =>
+                {
+                    var l = Level.Create(_doc, ld.Elevation);
+                    try { l.Name = ld.Name; } catch { }
+                    return l;
+                });
+                if (id != null) Add(ld, "native", id, null); else Add(ld, "failed", null, _lastError);
+            }
+            // Template levels that do not exist in the source model are left untouched on purpose:
+            // deleting them would also delete their views.
+        }
+
+        void ImportGrids()
+        {
+            foreach (var gd in _m.Grids)
+            {
+                var id = Create("BackSave: grid", () =>
+                {
+                    var c = Geo.Curve(gd.Curve);
+                    Grid g = c is Arc a ? Grid.Create(_doc, a) : Grid.Create(_doc, (Line)c);
+                    try { g.Name = gd.Name; } catch { }
+                    return g;
+                });
+                if (id != null) Add(gd, "native", id, null); else Add(gd, "failed", null, _lastError);
+            }
+        }
+
+        void ImportHostTypes()
+        {
+            foreach (var t in _m.HostTypes)
+            {
+                ElementId newId = null;
+                Tx("BackSave: type " + t.Name, () =>
+                {
+                    HostObjAttributes type = null;
+                    if (t.Kind == "Wall")
+                    {
+                        type = OfClass<WallType>().FirstOrDefault(x => x.Name == t.Name && x.Kind == WallKind.Basic);
+                        if (type == null) type = (HostObjAttributes)OfClass<WallType>().First(x => x.Kind == WallKind.Basic).Duplicate(t.Name);
+                    }
+                    else if (t.Kind == "Floor")
+                    {
+                        type = OfClass<FloorType>().FirstOrDefault(x => x.Name == t.Name);
+                        if (type == null) type = (HostObjAttributes)OfClass<FloorType>().First(x => !x.IsFoundationSlab && x.GetCompoundStructure() != null).Duplicate(t.Name);
+                    }
+                    else if (t.Kind == "Ceiling")
+                    {
+                        type = OfClass<CeilingType>().FirstOrDefault(x => x.Name == t.Name);
+                        if (type == null)
+                        {
+                            var baseType = OfClass<CeilingType>().FirstOrDefault(x => (x.GetCompoundStructure() != null) == (t.Layers.Count > 0)) ?? OfClass<CeilingType>().First();
+                            type = (HostObjAttributes)baseType.Duplicate(t.Name);
+                        }
+                    }
+                    if (type == null) return;
+                    if (t.Layers.Count > 0 && type.GetCompoundStructure() != null)
+                    {
+                        var layers = t.Layers.Select(l => new CompoundStructureLayer(
+                            l.Width,
+                            Enum.TryParse(l.Function, out MaterialFunctionAssignment f) ? f : MaterialFunctionAssignment.Structure,
+                            l.Material != null && _mat.TryGetValue(l.Material, out var mid) ? mid : ElementId.InvalidElementId)).ToList();
+                        try
+                        {
+                            var cs = type.GetCompoundStructure();
+                            cs.SetLayers(layers);
+                            cs.SetNumberOfShellLayers(ShellLayerType.Exterior, Math.Min(t.ExteriorShellLayers, layers.Count));
+                            cs.SetNumberOfShellLayers(ShellLayerType.Interior, Math.Min(t.InteriorShellLayers, layers.Count - Math.Min(t.ExteriorShellLayers, layers.Count)));
+                            type.SetCompoundStructure(cs);
+                        }
+                        catch (Exception ex) { Report.Log.Add("Type '" + t.Name + "': layers not reproduced (" + ex.Message + ")"); }
+                    }
+                    foreach (var p in t.Params)
+                        if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn)) Params.Apply(Params.Find(type, p), p, ResolveRef);
+                    newId = type.Id;
+                });
+                if (newId != null) _typeMap[t.Id] = newId;
+                else Report.Log.Add("Type '" + t.Name + "' could not be created: " + _lastError);
+            }
+        }
+
+        void ImportWalls()
+        {
+            foreach (var w in _m.Walls)
+            {
+                if (!w.NativeOk && !w.HasGeometry && w.Note != null && w.Note.StartsWith("Curtain wall"))
+                {
+                    Add(w, "skipped", null, "curtain wall: kept through its panels and mullions (geometry)");
+                    continue;
+                }
+                _typeMap.TryGetValue(w.TypeId, out var typeId);
+                bool nativeOk = w.NativeOk && typeId != null;
+                NativeOrGeometry(w, nativeOk, () =>
+                {
+                    var curve = Geo.Curve(w.Curve);
+                    var level = LevelFor(w.LevelId, curve.GetEndPoint(0).Z);
+                    var wall = Wall.Create(_doc, curve, typeId, level.Id, w.Height > 0.01 ? w.Height : 10, w.BaseOffset, w.Flipped, w.Structural);
+                    wall.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
+                    ((LocationCurve)wall.Location).Curve = curve;
+                    var top = Mapped(w.TopLevelId);
+                    if (top != null)
+                    {
+                        wall.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE)?.Set(top);
+                        wall.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET)?.Set(w.TopOffset);
+                    }
+                    return wall;
+                }, w.Note);
+            }
+        }
+
+        void ImportSlabs()
+        {
+            foreach (var s in _m.Slabs)
+            {
+                _typeMap.TryGetValue(s.TypeId, out var typeId);
+                NativeOrGeometry(s, s.NativeOk && typeId != null, () =>
+                {
+                    var loops = s.Loops.Select(l => CurveLoop.Create(l.Select(Geo.Curve).ToList())).ToList();
+                    var level = LevelFor(s.LevelId, 0);
+                    Element e = s.Kind == "Ceiling"
+                        ? (Element)Ceiling.Create(_doc, loops, typeId, level.Id)
+                        : Floor.Create(_doc, loops, typeId, level.Id);
+                    return e;
+                }, s.Note);
+            }
+        }
+
+        // ---- families
+
+        readonly Dictionary<string, FamilySymbol> _symbols = new Dictionary<string, FamilySymbol>();
+
+        FamilySymbol FindSymbol(InstanceData d)
+        {
+            string key = d.FamilyName + "\u0001" + d.TypeName;
+            if (_symbols.TryGetValue(key, out var cached) && cached.IsValidObject) return cached;
+            var family = OfClass<Family>().FirstOrDefault(f => f.Name == d.FamilyName);
+            if (family == null && LoadFromLibrary(d.FamilyName))
+                family = OfClass<Family>().FirstOrDefault(f => f.Name == d.FamilyName);
+            if (family == null) return null;
+            var syms = family.GetFamilySymbolIds().Select(id => _doc.GetElement(id)).OfType<FamilySymbol>().ToList();
+            var sym = syms.FirstOrDefault(x => x.Name == d.TypeName);
+            if (sym == null && syms.Count > 0)
+            {
+                Tx("BackSave: family type", () =>
+                {
+                    sym = (FamilySymbol)syms[0].Duplicate(d.TypeName);
+                    foreach (var p in d.TypeParams)
+                        if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn)) Params.Apply(Params.Find(sym, p), p, ResolveRef);
+                });
+            }
+            if (sym != null && !sym.IsActive) Tx("BackSave: activate", () => sym.Activate());
+            if (sym != null) _symbols[key] = sym;
+            return sym;
+        }
+
+        bool LoadFromLibrary(string familyName)
+        {
+            if (string.IsNullOrEmpty(_familyLib) || !Directory.Exists(_familyLib)) return false;
+            if (_rfaIndex == null)
+            {
+                _rfaIndex = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var f in Directory.EnumerateFiles(_familyLib, "*.rfa", SearchOption.AllDirectories))
+                {
+                    var n = Path.GetFileNameWithoutExtension(f);
+                    if (!_rfaIndex.ContainsKey(n)) _rfaIndex[n] = f;
+                }
+            }
+            if (!_rfaIndex.TryGetValue(familyName, out var path)) return false;
+            bool loaded = false;
+            Tx("BackSave: load family", () => { loaded = _doc.LoadFamily(path, out Family _); });
+            if (loaded) Report.Log.Add("Loaded family from library: " + path);
+            return loaded;
+        }
+
+        void ImportInstances()
+        {
+            // Parents first, so that nested shared components created by a parent are not duplicated.
+            var ordered = _m.Instances.Where(i => i.SuperComponentId < 0).Concat(_m.Instances.Where(i => i.SuperComponentId >= 0));
+            var bySrc = _m.Instances.ToDictionary(i => i.Id);
+            foreach (var d in ordered)
+            {
+                if (d.SuperComponentId >= 0 && Mapped(d.SuperComponentId) != null &&
+                    Report.Items.Any(r => r.SourceId == d.SuperComponentId && r.Status == "native"))
+                {
+                    Add(d, "skipped", null, "created automatically by its parent family");
+                    continue;
+                }
+                FamilySymbol sym = d.NativeOk ? FindSymbol(d) : null;
+                string note = d.NativeOk && sym == null ? "family '" + d.FamilyName + "' not available in this Revit version (add it to the family library folder)" : null;
+                if (d.InPlace) note = "in-place family rebuilt as geometry";
+                if (d.Mirrored && d.HostId < 0) note = (note != null ? note + "; " : "") + "mirrored instance";
+
+                var id = NativeOrGeometry(d, sym != null, () => PlaceInstance(d, sym), note);
+                if (id != null && _doc.GetElement(id) is DirectShape && d.HostId >= 0 &&
+                    (d.CategoryId == (int)BuiltInCategory.OST_Doors || d.CategoryId == (int)BuiltInCategory.OST_Windows))
+                    CutOpening(d, id);
+            }
+        }
+
+        Element PlaceInstance(InstanceData d, FamilySymbol sym)
+        {
+            Enum.TryParse(d.StructuralType, out StructuralType st);
+            if (d.Curve != null)
+            {
+                if (st == StructuralType.NonStructural) throw new Exception("line-based non-structural family");
+                var c = Geo.Curve(d.Curve);
+                return _doc.Create.NewFamilyInstance(c, sym, LevelFor(d.LevelId, Math.Min(c.GetEndPoint(0).Z, c.GetEndPoint(1).Z)), st);
+            }
+            var pt = Geo.X(d.Point);
+            var level = LevelFor(d.LevelId, pt.Z);
+            var hostId = Mapped(d.HostId);
+            var host = hostId != null ? _doc.GetElement(hostId) : null;
+            FamilyInstance fi;
+            if (host != null && !(host is DirectShape))
+                fi = _doc.Create.NewFamilyInstance(pt, sym, host, level, st);
+            else if (d.HostId >= 0 && (d.CategoryId == (int)BuiltInCategory.OST_Doors || d.CategoryId == (int)BuiltInCategory.OST_Windows))
+                throw new Exception("host wall was not rebuilt natively");
+            else
+                fi = _doc.Create.NewFamilyInstance(pt, sym, level, st);
+            _doc.Regenerate();
+
+            if (host == null && fi.Location is LocationPoint lp)
+            {
+                double delta = d.Rotation - lp.Rotation;
+                if (Math.Abs(delta) > 1e-7)
+                    ElementTransformUtils.RotateElement(_doc, fi.Id, Line.CreateBound(lp.Point, lp.Point + XYZ.BasisZ), delta);
+            }
+            if (fi.CanFlipFacing && fi.FacingFlipped != d.FacingFlipped) fi.flipFacing();
+            if (fi.CanFlipHand && fi.HandFlipped != d.HandFlipped) fi.flipHand();
+            return fi;
+        }
+
+        void CutOpening(InstanceData d, ElementId directShapeId)
+        {
+            var wall = _doc.GetElement(Mapped(d.HostId) ?? ElementId.InvalidElementId) as Wall;
+            var bb = _doc.GetElement(directShapeId)?.get_BoundingBox(null);
+            if (wall == null || bb == null || !((wall.Location as LocationCurve)?.Curve is Line line)) return;
+            var dir = line.Direction;
+            var start = line.GetEndPoint(0);
+            double tMin = double.MaxValue, tMax = double.MinValue;
+            foreach (var x in new[] { bb.Min.X, bb.Max.X })
+                foreach (var y in new[] { bb.Min.Y, bb.Max.Y })
+                {
+                    double t = (new XYZ(x, y, start.Z) - start).DotProduct(dir);
+                    tMin = Math.Min(tMin, t); tMax = Math.Max(tMax, t);
+                }
+            var p1 = start + dir * tMin; var p2 = start + dir * tMax;
+            Tx("BackSave: opening", () => _doc.Create.NewOpening(wall, new XYZ(p1.X, p1.Y, bb.Min.Z), new XYZ(p2.X, p2.Y, bb.Max.Z)));
+        }
+
+        void ImportRooms()
+        {
+            foreach (var r in _m.Rooms)
+            {
+                var id = Create("BackSave: room", () =>
+                {
+                    var level = LevelFor(r.LevelId, r.Point[2]);
+                    var room = _doc.Create.NewRoom(level, new UV(r.Point[0], r.Point[1]));
+                    if (!string.IsNullOrEmpty(r.Number)) room.Number = r.Number;
+                    if (!string.IsNullOrEmpty(r.RoomName)) room.Name = r.RoomName;
+                    return room;
+                });
+                if (id != null) Add(r, "native", id, null); else Add(r, "failed", null, _lastError);
+            }
+        }
+
+        void ImportOthers()
+        {
+            foreach (var d in _m.Others) NativeOrGeometry(d, false, null, null);
+        }
+
+        // ---- DirectShape fallback
+
+        ElementId CreateDirectShape(ElementData d)
+        {
+            var entry = _zip.GetEntry("geom/" + d.Id + ".bin");
+            if (entry == null) { _lastError = "no geometry in package"; return null; }
+            List<MeshPart> parts;
+            using (var s = entry.Open()) parts = GeometryIO.Read(s);
+            double tol = _doc.Application.ShortCurveTolerance;
+
+            return Create("BackSave: geometry", () =>
+            {
+                var b = new TessellatedShapeBuilder { Target = TessellatedShapeBuilderTarget.AnyGeometry, Fallback = TessellatedShapeBuilderFallback.Mesh };
+                b.OpenConnectedFaceSet(false);
+                int faces = 0;
+                foreach (var p in parts)
+                {
+                    var matId = _mat.TryGetValue(p.Material ?? "", out var mid) ? mid : ElementId.InvalidElementId;
+                    for (int i = 0; i + 2 < p.Triangles.Count; i += 3)
+                    {
+                        XYZ a = p.Vertices[p.Triangles[i]], c1 = p.Vertices[p.Triangles[i + 1]], c2 = p.Vertices[p.Triangles[i + 2]];
+                        if (a.DistanceTo(c1) < tol || c1.DistanceTo(c2) < tol || c2.DistanceTo(a) < tol) continue;
+                        if ((c1 - a).CrossProduct(c2 - a).GetLength() < 1e-9) continue;
+                        b.AddFace(new TessellatedFace(new List<XYZ> { a, c1, c2 }, matId));
+                        faces++;
+                    }
+                }
+                b.CloseConnectedFaceSet();
+                if (faces == 0) throw new Exception("geometry too small for Revit");
+                b.Build();
+                var result = b.GetBuildResult();
+                var catId = Ids.To(d.CategoryId);
+                if (!DirectShape.IsValidCategoryId(catId, _doc)) catId = new ElementId(BuiltInCategory.OST_GenericModel);
+                var ds = DirectShape.CreateElement(_doc, catId);
+                ds.ApplicationId = "RevitBackSave";
+                ds.ApplicationDataId = d.UniqueId;
+                ds.SetShape(result.GetGeometricalObjects());
+                try { ds.SetName(d.Name); } catch { }
+                return ds;
+            });
+        }
+
+        // ---- parameters
+
+        void ImportParameters()
+        {
+            // 1) Find user parameters (project/shared) that the new elements do not have yet, and bind them.
+            var needed = new Dictionary<string, Tuple<ParamData, CategorySet>>();
+            foreach (var job in _paramJobs)
+            {
+                var e = _doc.GetElement(job.Item1);
+                if (e?.Category == null || !e.Category.AllowsBoundParameters) continue;
+                foreach (var p in job.Item2.Params)
+                {
+                    if (Params.Skip.Contains(p.BuiltIn) || Params.Find(e, p) != null) continue;
+                    if (p.BuiltIn != 0 && (!job.Item3 || p.ReadOnly)) continue; // built-ins: keep only on geometry fallbacks
+                    string name = p.BuiltIn != 0 ? "BS_" + p.Name : p.Name;
+                    if (e.LookupParameter(name) != null) continue;
+                    if (!needed.TryGetValue(name, out var n)) { n = Tuple.Create(p, _doc.Application.Create.NewCategorySet()); needed[name] = n; }
+                    if (!n.Item2.Contains(e.Category)) n.Item2.Insert(e.Category);
+                }
+            }
+            if (needed.Count > 0) BindParameters(needed);
+
+            // 2) Write values.
+            Tx("BackSave: parameter values", () =>
+            {
+                foreach (var job in _paramJobs)
+                {
+                    var e = _doc.GetElement(job.Item1);
+                    if (e == null) continue;
+                    foreach (var p in job.Item2.Params)
+                    {
+                        if (Params.Skip.Contains(p.BuiltIn)) continue;
+                        var par = Params.Find(e, p);
+                        if (par == null && (p.BuiltIn == 0 || job.Item3)) par = e.LookupParameter(p.BuiltIn != 0 ? "BS_" + p.Name : p.Name);
+                        if (par == null) continue;
+                        if (par.IsReadOnly) continue;
+                        bool ok;
+                        if (par.StorageType == StorageType.String && p.Storage != "String")
+                            ok = par.Set(p.RefName ?? p.Display ?? (p.Storage == "Double" ? p.D.ToString() : p.I.ToString()));
+                        else ok = Params.Apply(par, p, ResolveRef);
+                        if (ok) Report.ParamsSet++; else Report.ParamsFailed++;
+                    }
+                    if (_doc.IsWorkshared && !string.IsNullOrEmpty(job.Item2.Workset))
+                    {
+                        var ws = new FilteredWorksetCollector(_doc).OfKind(WorksetKind.UserWorkset).FirstOrDefault(w => w.Name == job.Item2.Workset);
+                        var wp = e.get_Parameter(BuiltInParameter.ELEM_PARTITION_PARAM);
+                        if (ws != null && wp != null && !wp.IsReadOnly) wp.Set(ws.Id.IntegerValue);
+                    }
+                }
+                foreach (var p in _m.ProjectInfo)
+                    if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn)) Params.Apply(Params.Find(_doc.ProjectInformation, p), p, ResolveRef);
+            });
+        }
+
+        void BindParameters(Dictionary<string, Tuple<ParamData, CategorySet>> needed)
+        {
+            var app = _doc.Application;
+            string original = app.SharedParametersFilename;
+            string temp = Path.Combine(Path.GetTempPath(), "RevitBackSave_" + Guid.NewGuid().ToString("N") + ".txt");
+            File.WriteAllText(temp, "");
+            try
+            {
+                app.SharedParametersFilename = temp;
+                var file = app.OpenSharedParameterFile();
+                var group = file.Groups.Create("RevitBackSave");
+                Tx("BackSave: bind parameters", () =>
+                {
+                    foreach (var kv in needed)
+                    {
+                        var p = kv.Value.Item1;
+                        ForgeTypeId spec = SpecTypeId.String.Text;
+                        bool keepType = p.BuiltIn == 0 && p.Storage != "ElementId" && !string.IsNullOrEmpty(p.DataType);
+                        if (keepType)
+                        {
+                            try { var f = new ForgeTypeId(p.DataType); if (SpecUtils.IsSpec(f)) spec = f; else keepType = false; }
+                            catch { keepType = false; }
+                        }
+                        var opt = new ExternalDefinitionCreationOptions(kv.Key, spec);
+                        if (keepType && p.Guid != null) opt.GUID = new Guid(p.Guid);
+                        Definition def;
+                        try { def = group.Definitions.Create(opt); }
+                        catch { def = group.Definitions.Create(new ExternalDefinitionCreationOptions(kv.Key, SpecTypeId.String.Text)); }
+                        var binding = app.Create.NewInstanceBinding(kv.Value.Item2);
+                        if (!_doc.ParameterBindings.Insert(def, binding))
+                            _doc.ParameterBindings.ReInsert(def, binding);
+                    }
+                });
+            }
+            finally
+            {
+                try { app.SharedParametersFilename = original; } catch { }
+                try { File.Delete(temp); } catch { }
+            }
+        }
+
+        // ---- views, schedules, sheets
+
+        void ImportViews()
+        {
+            var names = new HashSet<string>(OfClass<View>().Select(v => v.Name));
+            ViewFamilyType Vft(ViewFamily f) => OfClass<ViewFamilyType>().FirstOrDefault(x => x.ViewFamily == f);
+            foreach (var v in _m.Views)
+            {
+                var existing = OfClass<View>().FirstOrDefault(x => !x.IsTemplate && x.Name == v.Name && x.ViewType.ToString() == v.ViewType);
+                if (existing != null) { _map[v.Id] = existing.Id; continue; }
+                ElementId id = null;
+                Tx("BackSave: view", () =>
+                {
+                    View nv;
+                    if (v.ViewType == "ThreeD") nv = View3D.CreateIsometric(_doc, Vft(ViewFamily.ThreeDimensional).Id);
+                    else
+                    {
+                        var fam = v.ViewType == "CeilingPlan" ? ViewFamily.CeilingPlan : v.ViewType == "EngineeringPlan" ? ViewFamily.StructuralPlan : ViewFamily.FloorPlan;
+                        var level = Mapped(v.LevelId);
+                        if (level == null) throw new Exception("level missing");
+                        nv = ViewPlan.Create(_doc, (Vft(fam) ?? Vft(ViewFamily.FloorPlan)).Id, level);
+                    }
+                    string clean = CleanName(v.Name);
+                    if (names.Contains(clean)) clean += " (BackSave)";
+                    if (!names.Contains(clean)) { nv.Name = clean; names.Add(clean); }
+                    if (v.Scale > 0) nv.Scale = v.Scale;
+                    id = nv.Id;
+                });
+                if (id != null) _map[v.Id] = id; else Report.Log.Add("View '" + v.Name + "' not created: " + _lastError);
+            }
+        }
+
+        static string CleanName(string n)
+        {
+            foreach (var c in "{}[]|;<>?`~:\\") n = n.Replace(c.ToString(), "");
+            n = n.Trim();
+            return n.Length == 0 ? "View" : n;
+        }
+
+        void ImportSchedules()
+        {
+            foreach (var s in _m.Schedules)
+            {
+                ElementId id = null;
+                Tx("BackSave: schedule", () =>
+                {
+                    var vs = ViewSchedule.CreateSchedule(_doc, Ids.To(s.CategoryId));
+                    try { vs.Name = CleanName(s.Name); } catch { }
+                    var def = vs.Definition;
+                    var fields = def.GetSchedulableFields();
+                    foreach (var name in s.Fields)
+                    {
+                        var sf = fields.FirstOrDefault(f => f.GetName(_doc) == name) ?? fields.FirstOrDefault(f => f.GetName(_doc) == "BS_" + name);
+                        if (sf != null) def.AddField(sf);
+                        else Report.Log.Add("Schedule '" + s.Name + "': field '" + name + "' not available");
+                    }
+                    id = vs.Id;
+                });
+                if (id != null) _map[s.Id] = id; else Report.Log.Add("Schedule '" + s.Name + "' not created: " + _lastError);
+            }
+        }
+
+        void ImportSheets()
+        {
+            var titleBlocks = new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks).WhereElementIsElementType().OfType<FamilySymbol>().ToList();
+            foreach (var s in _m.Sheets)
+            {
+                Tx("BackSave: sheet", () =>
+                {
+                    var tb = titleBlocks.FirstOrDefault(x => x.Family.Name == s.TitleBlockFamily && x.Name == s.TitleBlockType) ?? titleBlocks.FirstOrDefault();
+                    if (tb != null && !tb.IsActive) tb.Activate();
+                    var sheet = OfClass<ViewSheet>().FirstOrDefault(x => x.SheetNumber == s.Number);
+                    if (sheet == null)
+                    {
+                        sheet = ViewSheet.Create(_doc, tb?.Id ?? ElementId.InvalidElementId);
+                        try { sheet.SheetNumber = s.Number; } catch { Report.Log.Add("Sheet number '" + s.Number + "' could not be set"); }
+                    }
+                    sheet.Name = s.Name;
+                    foreach (var p in s.Params)
+                        if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn) && p.BuiltIn != (int)BuiltInParameter.SHEET_NUMBER && p.BuiltIn != (int)BuiltInParameter.SHEET_NAME)
+                            Params.Apply(Params.Find(sheet, p), p, ResolveRef);
+                    foreach (var vp in s.Viewports)
+                    {
+                        var vid = Mapped(vp.ViewId);
+                        if (vid == null) continue;
+                        if (_doc.GetElement(vid) is ViewSchedule) ScheduleSheetInstance.Create(_doc, sheet.Id, vid, Geo.X(vp.Center));
+                        else if (Viewport.CanAddViewToSheet(_doc, sheet.Id, vid)) Viewport.Create(_doc, sheet.Id, vid, Geo.X(vp.Center));
+                    }
+                });
+            }
+        }
+    }
+}
