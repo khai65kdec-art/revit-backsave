@@ -323,8 +323,10 @@ namespace RevitBackSave
         {
             var src = ViewIO.Box(v.Crop);
             var cur = view.CropBox;
-            BoundingBoxXYZ nb;
-            if (Same(src.Transform, cur.Transform)) nb = new BoundingBoxXYZ { Transform = cur.Transform, Min = src.Min, Max = src.Max };
+            // Only Min/Max are changed on the view's own box: Revit can refuse a re-assigned Transform
+            // (seen on a perspective camera) even when it is the view's own.
+            XYZ mn, mx;
+            if (Same(src.Transform, cur.Transform)) { mn = src.Min; mx = src.Max; }
             else
             {
                 // Re-express the original crop corners in the new view's own coordinate system.
@@ -334,18 +336,15 @@ namespace RevitBackSave
                     foreach (var y in new[] { src.Min.Y, src.Max.Y })
                         foreach (var z in new[] { src.Min.Z, src.Max.Z })
                             pts.Add(inv.OfPoint(src.Transform.OfPoint(new XYZ(x, y, z))));
-                nb = new BoundingBoxXYZ
-                {
-                    Transform = cur.Transform,
-                    Min = new XYZ(pts.Min(p => p.X), pts.Min(p => p.Y), pts.Min(p => p.Z)),
-                    Max = new XYZ(pts.Max(p => p.X), pts.Max(p => p.Y), pts.Max(p => p.Z)),
-                };
+                mn = new XYZ(pts.Min(p => p.X), pts.Min(p => p.Y), pts.Min(p => p.Z));
+                mx = new XYZ(pts.Max(p => p.X), pts.Max(p => p.Y), pts.Max(p => p.Z));
             }
-            // Second try: keep the new view's own near/far depth and only match the 2D frame.
             // mode 1: keep the new view's own near/far depth and only match the 2D frame.
             // mode 2: the camera is already matched, so the original frame in view coordinates can be used as is.
-            if (mode == 1) { nb.Min = new XYZ(nb.Min.X, nb.Min.Y, cur.Min.Z); nb.Max = new XYZ(nb.Max.X, nb.Max.Y, cur.Max.Z); }
-            if (mode == 2) nb = new BoundingBoxXYZ { Transform = cur.Transform, Min = new XYZ(src.Min.X, src.Min.Y, cur.Min.Z), Max = new XYZ(src.Max.X, src.Max.Y, cur.Max.Z) };
+            if (mode == 1) { mn = new XYZ(mn.X, mn.Y, cur.Min.Z); mx = new XYZ(mx.X, mx.Y, cur.Max.Z); }
+            if (mode == 2) { mn = new XYZ(src.Min.X, src.Min.Y, cur.Min.Z); mx = new XYZ(src.Max.X, src.Max.Y, cur.Max.Z); }
+            var nb = cur;
+            nb.Min = mn; nb.Max = mx;
             if (v.CropActive || view is View3D p3 && p3.IsPerspective) view.CropBoxActive = true;
             view.CropBox = nb;
             view.CropBoxActive = v.CropActive || view is View3D q3 && q3.IsPerspective;
