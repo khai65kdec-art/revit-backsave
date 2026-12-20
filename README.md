@@ -39,7 +39,7 @@ The .rvt format is closed. Revit cannot "Save As" an older version and no web pa
 - Structural models with Steel Connections can freeze Revit 2027 on open if SQL Server Express LocalDB is broken (a Revit installation issue; repair LocalDB).
 
 ### Tested
-2026-12-20, Revit 2027 → 2026, DynamoSampleModel (6.4 MB): 81 native, 227 shapes, 8 skipped, 7 failed (6 tags of property lines, 1 missing detail family); 19 views rebuilt incl. 5 camera views, sun settings and site location; PDF report 87 pages.
+2026-12-20, Revit 2027 → 2026, DynamoSampleModel (6.4 MB): 81 native, 227 shapes, 8 skipped, 7 failed (6 tags of property lines, 1 missing detail family); all 19 views rebuilt with crop regions, incl. 5 camera views, sun settings and site location; source file unchanged (same SHA256); PDF report 85 pages.
 
 ### Unattended mode
 Create `%LOCALAPPDATA%\RevitBackSave\auto_<version>.json`, then start that Revit:
