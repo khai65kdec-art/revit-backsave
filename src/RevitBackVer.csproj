@@ -2,8 +2,8 @@
   <!-- Build one add-in per Revit version:  dotnet build -c Release -p:RevitVersion=2023 -->
   <PropertyGroup>
     <RevitVersion Condition="'$(RevitVersion)' == ''">2024</RevitVersion>
-    <AssemblyName>RevitBackSave</AssemblyName>
-    <RootNamespace>RevitBackSave</RootNamespace>
+    <AssemblyName>RevitBackVer</AssemblyName>
+    <RootNamespace>RevitBackVer</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -35,7 +35,7 @@
     <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Resources\*.png" LogicalName="RevitBackSave.Resources.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\*.png" LogicalName="RevitBackVer.Resources.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <Reference Include="PresentationCore" />

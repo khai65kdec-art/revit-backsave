@@ -4,7 +4,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>Reads 2D content of views: text notes, detail lines, filled regions, tags, room tags, detail components.</summary>
     public static class AnnoIO
@@ -97,7 +97,7 @@ namespace RevitBackSave
                 var view = Mapped(a.ViewId) is ElementId vid ? _doc.GetElement(vid) as View : null;
                 string label = a.Kind == "Text" ? "Text: " + Short(a.Text) : a.Kind + (a.TypeName != null ? ": " + a.TypeName : "");
                 if (view == null) { AddAnno(a, label, "failed", null, "view '" + a.ViewName + "' was not recreated"); continue; }
-                ElementId newId = Create("BackSave: " + a.Kind, () =>
+                ElementId newId = Create("BackVer: " + a.Kind, () =>
                 {
                     switch (a.Kind)
                     {
@@ -169,7 +169,7 @@ namespace RevitBackSave
                 if (newId == null) { AddAnno(a, label, "failed", null, _lastError); continue; }
                 AddAnno(a, label, "native", newId, null);
                 var el = _doc.GetElement(newId);
-                Tx("BackSave: annotation parameters", () =>
+                Tx("BackVer: annotation parameters", () =>
                 {
                     foreach (var p in a.Params)
                         if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn) && p.Storage != "ElementId")

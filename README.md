@@ -1,19 +1,19 @@
-<p align="center"><img src="docs/logo.png" width="72" alt="BackSave"></p>
+<p align="center"><img src="docs/logo.png" width="72" alt="BackVer"></p>
 
-# BackSave – Downgrade Revit files
+# BackVer – Downgrade Revit files
 
 **English** · [Tiếng Việt](#tiếng-việt)
 
-Open a Revit 2027 model in Revit 2026 (or any older version down to 2022). BackSave rebuilds the model in the older Revit, keeps as much as possible, and gives you a short PDF and an Excel list of everything that could not be kept.
+Open a Revit 2027 model in Revit 2026 (or any older version down to 2022). BackVer rebuilds the model in the older Revit, keeps as much as possible, and gives you a short PDF and an Excel list of everything that could not be kept.
 
 <p align="center"><img src="docs/report-overview.jpg" width="640" alt="Report: overview plan, red = not transferred, orange = kept as a shape"></p>
 
-**[⬇ Download the latest release](https://github.com/khai65kdec-art/revit-backsave/releases/latest)** · Windows · Revit 2022–2027 · free, MIT licence
+**[⬇ Download the latest release](https://github.com/khai65kdec-art/revit-backver/releases/latest)** · Windows · Revit 2022–2027 · free, MIT licence
 
 ### Quickstart
-1. Download `BackSave_<version>.zip` from [Releases](https://github.com/khai65kdec-art/revit-backsave/releases/latest), unzip it, close Revit and double-click **`Install.cmd`**. It installs the add-in into every Revit 2022–2027 on the PC.
-2. In the **newer** Revit: open the model → **BackSave** tab → **1. Export** → save the `.rbk` package.
-3. In the **older** Revit: File → New → Project (your template) → **BackSave** tab → **2. Rebuild** → choose the `.rbk`. Save As `.rvt`. The report (`*_report.pdf`, `*_report.xlsx`) is saved next to it.
+1. Download `BackVer_<version>.zip` from [Releases](https://github.com/khai65kdec-art/revit-backver/releases/latest), unzip it, close Revit and double-click **`Install.cmd`**. It installs the add-in into every Revit 2022–2027 on the PC.
+2. In the **newer** Revit: open the model → **BackVer** tab → **1. Export** → save the `.rbk` package.
+3. In the **older** Revit: File → New → Project (your template) → **BackVer** tab → **2. Rebuild** → choose the `.rbk`. Save As `.rvt`. The report (`*_report.pdf`, `*_report.xlsx`) is saved next to it.
 
 > **The add-in is not code-signed.** Windows SmartScreen may warn about `Install.cmd`: click *More info* → *Run anyway*. Revit asks once about an unsigned add-in: click **Always Load**. If Revit says the DLL cannot be loaded, right-click the downloaded zip → *Properties* → tick *Unblock*, then unzip again.
 
@@ -30,7 +30,7 @@ newer Revit                 .rbk package (zip)                 older Revit
    + takes pictures           images/*.png (report pictures)     geometry, category and parameters
                                                                  ──► *_report.pdf  *_report.xlsx  *_report.json
 ```
-The .rvt format is closed, so no web page or converter can write an older .rvt without Revit. Only Revit writes valid .rvt files, so BackSave runs inside Revit through the public Revit API. The source model is never changed: pictures are taken in a temporary view and everything is rolled back. `web/index.html` is an optional offline page (nothing is uploaded) to check which Revit version saved a file, inspect a package and filter a report.
+The .rvt format is closed, so no web page or converter can write an older .rvt without Revit. Only Revit writes valid .rvt files, so BackVer runs inside Revit through the public Revit API. The source model is never changed: pictures are taken in a temporary view and everything is rolled back. `web/index.html` is an optional offline page (nothing is uploaded) to check which Revit version saved a file, inspect a package and filter a report.
 
 ### What is kept
 - **Native elements:** levels, grids, basic walls (type, layers, heights, constraints, location line), floors, ceilings, rooms, and family instances (doors, windows, furniture, columns, beams...) when the family exists in the template or the family library.
@@ -48,13 +48,13 @@ The .rvt format is closed, so no web page or converter can write an older .rvt w
 - About 5 % of parameter values and special schedules (key schedules, note blocks) are not reproduced.
 - Structural models with Steel Connections can freeze Revit 2027 on open if SQL Server Express LocalDB is broken (a Revit installation issue).
 
-**Found a problem?** [Open an issue](https://github.com/khai65kdec-art/revit-backsave/issues/new/choose) and attach the `*_report.json` file.
+**Found a problem?** [Open an issue](https://github.com/khai65kdec-art/revit-backver/issues/new/choose) and attach the `*_report.json` file.
 
 ### Tested
 2026-12-20, Revit 2027 → 2026, DynamoSampleModel (6.4 MB): 81 native, 227 shapes, 8 skipped, 7 failed (6 tags of property lines, 1 missing detail family); all 19 views rebuilt with crop regions, incl. 5 camera views, sun settings and site location; source file unchanged (same SHA256); PDF report 85 pages.
 
 ### Unattended mode
-Create `%LOCALAPPDATA%\RevitBackSave\auto_<version>.json`, then start that Revit:
+Create `%LOCALAPPDATA%\RevitBackVer\auto_<version>.json`, then start that Revit:
 - Export: `{"Mode":"export","Input":"D:\\a.rvt","Output":"D:\\a.rbk","Images":300}`
 - Rebuild: `{"Mode":"import","Input":"D:\\a.rbk","Output":"D:\\a_2026.rvt","FamilyLibrary":"C:\\ProgramData\\Autodesk\\RVT 2026\\Libraries\\English"}`
 
@@ -78,10 +78,10 @@ Local/           your own test files and reports (ignored by git)
 ```
 
 ### Licence
-MIT, see [LICENSE](LICENSE). BackSave is written from scratch on the public Revit API. It contains no code, engine or files from revitdowngrade.com, rvtconvert.com or any other converter, and it is not affiliated with Autodesk. Revit is a trademark of Autodesk, Inc.
+MIT, see [LICENSE](LICENSE). BackVer is written from scratch on the public Revit API. It contains no code, engine or files from revitdowngrade.com, rvtconvert.com or any other converter, and it is not affiliated with Autodesk. Revit is a trademark of Autodesk, Inc.
 
 ### Support this project
-If BackSave saves you time, you can buy me a coffee:
+If BackVer saves you time, you can buy me a coffee:
 
 <img src="docs/donate-vietqr.png" width="200" alt="VietQR">
 
@@ -99,14 +99,14 @@ If sending via Wise, please select VND as the receiving currency.
 
 ## Tiếng Việt
 
-Mở model Revit 2027 bằng Revit 2026 (hoặc bản cũ hơn, thấp nhất 2022). BackSave dựng lại model trong Revit bản cũ, giữ tối đa nội dung, và xuất một báo cáo PDF ngắn cùng file Excel liệt kê mọi thứ không giữ được.
+Mở model Revit 2027 bằng Revit 2026 (hoặc bản cũ hơn, thấp nhất 2022). BackVer dựng lại model trong Revit bản cũ, giữ tối đa nội dung, và xuất một báo cáo PDF ngắn cùng file Excel liệt kê mọi thứ không giữ được.
 
-**[⬇ Tải bản mới nhất](https://github.com/khai65kdec-art/revit-backsave/releases/latest)** · Windows · Revit 2022–2027 · miễn phí, giấy phép MIT
+**[⬇ Tải bản mới nhất](https://github.com/khai65kdec-art/revit-backver/releases/latest)** · Windows · Revit 2022–2027 · miễn phí, giấy phép MIT
 
 **Bắt đầu nhanh**
-1. Tải `BackSave_<version>.zip` ở mục [Releases](https://github.com/khai65kdec-art/revit-backsave/releases/latest), giải nén, tắt Revit rồi bấm đúp **`Install.cmd`**. Add-in được cài cho mọi bản Revit 2022–2027 trên máy.
-2. Revit bản **mới**: mở model → tab **BackSave** → **1. Export** → lưu gói `.rbk`.
-3. Revit bản **cũ**: File → New → Project (template của bạn) → tab **BackSave** → **2. Rebuild** → chọn `.rbk`. Save As `.rvt`. Báo cáo `*_report.pdf` và `*_report.xlsx` nằm cạnh file.
+1. Tải `BackVer_<version>.zip` ở mục [Releases](https://github.com/khai65kdec-art/revit-backver/releases/latest), giải nén, tắt Revit rồi bấm đúp **`Install.cmd`**. Add-in được cài cho mọi bản Revit 2022–2027 trên máy.
+2. Revit bản **mới**: mở model → tab **BackVer** → **1. Export** → lưu gói `.rbk`.
+3. Revit bản **cũ**: File → New → Project (template của bạn) → tab **BackVer** → **2. Rebuild** → chọn `.rbk`. Save As `.rvt`. Báo cáo `*_report.pdf` và `*_report.xlsx` nằm cạnh file.
 
 > **Add-in chưa được ký số.** Windows SmartScreen có thể cảnh báo `Install.cmd`: bấm *More info* → *Run anyway*. Revit hỏi một lần về add-in chưa ký: bấm **Always Load**. Nếu Revit báo không nạp được DLL: chuột phải file zip đã tải → *Properties* → tích *Unblock*, rồi giải nén lại.
 
@@ -116,8 +116,8 @@ Mở model Revit 2027 bằng Revit 2026 (hoặc bản cũ hơn, thấp nhất 20
 
 **Chưa giữ được:** kích thước (dim), cao độ điểm, keynote, revision cloud, legend, link, nhóm, ký hiệu sun path, ảnh raster; khoảng 5 % giá trị thông số. Cầu thang, lan can, mái, panel kính và family thiếu ở bản cũ được giữ dạng hình khối (giống hình, đủ thông số, nhưng không sửa như family được). File dựng lại nặng hơn (6.4 MB → 39 MB khi test). Tất cả đều có trong báo cáo.
 
-**Gặp lỗi?** [Tạo issue](https://github.com/khai65kdec-art/revit-backsave/issues/new/choose) và đính kèm file `*_report.json`.
+**Gặp lỗi?** [Tạo issue](https://github.com/khai65kdec-art/revit-backver/issues/new/choose) và đính kèm file `*_report.json`.
 
-**Bản quyền:** MIT. BackSave được viết mới hoàn toàn trên Revit API công khai, không dùng mã nguồn, lõi chuyển đổi hay file nào của revitdowngrade.com, rvtconvert.com hay công cụ khác, và không liên quan tới Autodesk.
+**Bản quyền:** MIT. BackVer được viết mới hoàn toàn trên Revit API công khai, không dùng mã nguồn, lõi chuyển đổi hay file nào của revitdowngrade.com, rvtconvert.com hay công cụ khác, và không liên quan tới Autodesk.
 
 **Ủng hộ dự án:** quét mã VietQR ở trên, hoặc chuyển khoản MB Bank, chủ tài khoản NGUYEN SY KHAI, số tài khoản 999262002 (SWIFT MSCBVNVX, nhận VND; gửi qua Wise thì chọn VND).

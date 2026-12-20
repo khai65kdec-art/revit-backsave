@@ -7,7 +7,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.Structure;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>
     /// Runs in the OLDER Revit, inside a new project created from the user's template.
@@ -48,7 +48,7 @@ namespace RevitBackSave
             Report.Lost = _m.Lost ?? new List<LostItem>();
             Report.LevelImages = _m.LevelImages ?? new List<LevelImage>();
 
-            using (var tg = new TransactionGroup(_doc, "BackSave: import"))
+            using (var tg = new TransactionGroup(_doc, "BackVer: import"))
             {
                 tg.Start();
                 Step("Site and true north", ImportSite);
@@ -154,7 +154,7 @@ namespace RevitBackSave
         {
             if (nativeOk)
             {
-                var id = Create("BackSave: " + d.Category, native);
+                var id = Create("BackVer: " + d.Category, native);
                 if (id != null) { Add(d, "native", id, note); return id; }
                 note = (note != null ? note + "; " : "") + "native rebuild failed: " + _lastError;
             }
@@ -191,7 +191,7 @@ namespace RevitBackSave
         void ImportMaterials()
         {
             foreach (var m in OfClass<Material>()) _mat[m.Name] = m.Id;
-            Tx("BackSave: materials", () =>
+            Tx("BackVer: materials", () =>
             {
                 foreach (var md in _m.Materials)
                 {
@@ -215,7 +215,7 @@ namespace RevitBackSave
             if (!_doc.IsWorkshared) return;
             var names = _m.Walls.Cast<ElementData>().Concat(_m.Slabs).Concat(_m.Instances).Concat(_m.Others).Concat(_m.Levels).Concat(_m.Grids)
                 .Select(x => x.Workset).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
-            Tx("BackSave: worksets", () =>
+            Tx("BackVer: worksets", () =>
             {
                 foreach (var n in names)
                     if (WorksetTable.IsWorksetNameUnique(_doc, n)) Workset.Create(_doc, n);
@@ -230,11 +230,11 @@ namespace RevitBackSave
                 var match = existing.FirstOrDefault(x => x.Name == ld.Name);
                 if (match != null)
                 {
-                    Tx("BackSave: level", () => match.Elevation = ld.Elevation);
+                    Tx("BackVer: level", () => match.Elevation = ld.Elevation);
                     Add(ld, "native", match.Id, "matched template level by name");
                     continue;
                 }
-                var id = Create("BackSave: level", () =>
+                var id = Create("BackVer: level", () =>
                 {
                     var l = Level.Create(_doc, ld.Elevation);
                     try { l.Name = ld.Name; } catch { }
@@ -250,7 +250,7 @@ namespace RevitBackSave
         {
             foreach (var gd in _m.Grids)
             {
-                var id = Create("BackSave: grid", () =>
+                var id = Create("BackVer: grid", () =>
                 {
                     var c = Geo.Curve(gd.Curve);
                     Grid g = c is Arc a ? Grid.Create(_doc, a) : Grid.Create(_doc, (Line)c);
@@ -266,7 +266,7 @@ namespace RevitBackSave
             foreach (var t in _m.HostTypes)
             {
                 ElementId newId = null;
-                Tx("BackSave: type " + t.Name, () =>
+                Tx("BackVer: type " + t.Name, () =>
                 {
                     HostObjAttributes type = null;
                     if (t.Kind == "Wall")
@@ -376,14 +376,14 @@ namespace RevitBackSave
             var sym = syms.FirstOrDefault(x => x.Name == d.TypeName);
             if (sym == null && syms.Count > 0)
             {
-                Tx("BackSave: family type", () =>
+                Tx("BackVer: family type", () =>
                 {
                     sym = (FamilySymbol)syms[0].Duplicate(d.TypeName);
                     foreach (var p in d.TypeParams)
                         if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn)) Params.Apply(Params.Find(sym, p), p, ResolveRef);
                 });
             }
-            if (sym != null && !sym.IsActive) Tx("BackSave: activate", () => sym.Activate());
+            if (sym != null && !sym.IsActive) Tx("BackVer: activate", () => sym.Activate());
             if (sym != null) _symbols[key] = sym;
             return sym;
         }
@@ -402,7 +402,7 @@ namespace RevitBackSave
             }
             if (!_rfaIndex.TryGetValue(familyName, out var path)) return false;
             bool loaded = false;
-            Tx("BackSave: load family", () => { loaded = _doc.LoadFamily(path, out Family _); });
+            Tx("BackVer: load family", () => { loaded = _doc.LoadFamily(path, out Family _); });
             if (loaded) Report.Log.Add("Loaded family from library: " + path);
             return loaded;
         }
@@ -480,14 +480,14 @@ namespace RevitBackSave
                     tMin = Math.Min(tMin, t); tMax = Math.Max(tMax, t);
                 }
             var p1 = start + dir * tMin; var p2 = start + dir * tMax;
-            Tx("BackSave: opening", () => _doc.Create.NewOpening(wall, new XYZ(p1.X, p1.Y, bb.Min.Z), new XYZ(p2.X, p2.Y, bb.Max.Z)));
+            Tx("BackVer: opening", () => _doc.Create.NewOpening(wall, new XYZ(p1.X, p1.Y, bb.Min.Z), new XYZ(p2.X, p2.Y, bb.Max.Z)));
         }
 
         void ImportRooms()
         {
             foreach (var r in _m.Rooms)
             {
-                var id = Create("BackSave: room", () =>
+                var id = Create("BackVer: room", () =>
                 {
                     var level = LevelFor(r.LevelId, r.Point[2]);
                     var room = _doc.Create.NewRoom(level, new UV(r.Point[0], r.Point[1]));
@@ -514,7 +514,7 @@ namespace RevitBackSave
             using (var s = entry.Open()) parts = GeometryIO.Read(s);
             double tol = _doc.Application.ShortCurveTolerance;
 
-            return Create("BackSave: geometry", () =>
+            return Create("BackVer: geometry", () =>
             {
                 var b = new TessellatedShapeBuilder { Target = TessellatedShapeBuilderTarget.AnyGeometry, Fallback = TessellatedShapeBuilderFallback.Mesh };
                 b.OpenConnectedFaceSet(false);
@@ -538,7 +538,7 @@ namespace RevitBackSave
                 var catId = Ids.To(d.CategoryId);
                 if (!DirectShape.IsValidCategoryId(catId, _doc)) catId = new ElementId(BuiltInCategory.OST_GenericModel);
                 var ds = DirectShape.CreateElement(_doc, catId);
-                ds.ApplicationId = "RevitBackSave";
+                ds.ApplicationId = "RevitBackVer";
                 ds.ApplicationDataId = d.UniqueId;
                 ds.SetShape(result.GetGeometricalObjects());
                 try { ds.SetName(d.Name); } catch { }
@@ -569,7 +569,7 @@ namespace RevitBackSave
             if (needed.Count > 0) BindParameters(needed);
 
             // 2) Write values.
-            Tx("BackSave: parameter values", () =>
+            Tx("BackVer: parameter values", () =>
             {
                 foreach (var job in _paramJobs)
                 {
@@ -604,14 +604,14 @@ namespace RevitBackSave
         {
             var app = _doc.Application;
             string original = app.SharedParametersFilename;
-            string temp = Path.Combine(Path.GetTempPath(), "RevitBackSave_" + Guid.NewGuid().ToString("N") + ".txt");
+            string temp = Path.Combine(Path.GetTempPath(), "RevitBackVer_" + Guid.NewGuid().ToString("N") + ".txt");
             File.WriteAllText(temp, "");
             try
             {
                 app.SharedParametersFilename = temp;
                 var file = app.OpenSharedParameterFile();
-                var group = file.Groups.Create("RevitBackSave");
-                Tx("BackSave: bind parameters", () =>
+                var group = file.Groups.Create("RevitBackVer");
+                Tx("BackVer: bind parameters", () =>
                 {
                     foreach (var kv in needed)
                     {
@@ -648,7 +648,7 @@ namespace RevitBackSave
             foreach (var s in _m.Schedules)
             {
                 ElementId id = null;
-                Tx("BackSave: schedule", () =>
+                Tx("BackVer: schedule", () =>
                 {
                     var vs = ViewSchedule.CreateSchedule(_doc, Ids.To(s.CategoryId));
                     try { vs.Name = CleanName(s.Name); } catch { }
@@ -672,7 +672,7 @@ namespace RevitBackSave
             foreach (var s in _m.Sheets)
             {
                 ViewSheet sheetRef = null;
-                Tx("BackSave: sheet", () =>
+                Tx("BackVer: sheet", () =>
                 {
                     var tb = titleBlocks.FirstOrDefault(x => x.Family.Name == s.TitleBlockFamily && x.Name == s.TitleBlockType) ?? titleBlocks.FirstOrDefault();
                     if (tb != null && !tb.IsActive) tb.Activate();

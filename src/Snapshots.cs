@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>
     /// Takes a small picture of every element that may not come back as a native element, and of
@@ -20,7 +20,7 @@ namespace RevitBackSave
         readonly int _max;
         readonly Action<string> _log;
         readonly Dictionary<long, long> _lostViews;
-        readonly string _tmp = Path.Combine(Path.GetTempPath(), "RevitBackSave_img_" + Guid.NewGuid().ToString("N"));
+        readonly string _tmp = Path.Combine(Path.GetTempPath(), "RevitBackVer_img_" + Guid.NewGuid().ToString("N"));
         static readonly TimeSpan Budget = TimeSpan.FromMinutes(10);
 
         public Snapshots(Document doc, PackageModel m, Dictionary<string, byte[]> output, int max, Action<string> log, Dictionary<long, long> lostViews)
@@ -36,7 +36,7 @@ namespace RevitBackSave
             int shots = 0;
             try
             {
-                using (var tg = new TransactionGroup(_doc, "BackSave: pictures"))
+                using (var tg = new TransactionGroup(_doc, "BackVer: pictures"))
                 {
                     tg.Start();
                     try
@@ -49,7 +49,7 @@ namespace RevitBackSave
                             view = View3D.CreateIsometric(_doc, vft.Id);
                             view.DisplayStyle = DisplayStyle.ShadingWithEdges;
                             view.DetailLevel = ViewDetailLevel.Fine;
-                            try { view.Name = "BackSave preview"; } catch { }
+                            try { view.Name = "BackVer preview"; } catch { }
                             foreach (var bic in new[] { BuiltInCategory.OST_Levels, BuiltInCategory.OST_Grids, BuiltInCategory.OST_SectionBox, BuiltInCategory.OST_ProjectBasePoint, BuiltInCategory.OST_SharedBasePoint })
                             {
                                 try { view.SetCategoryHidden(new ElementId(bic), true); } catch { }
@@ -182,7 +182,7 @@ namespace RevitBackSave
 
         void Scoped(Action a)
         {
-            using (var g = new TransactionGroup(_doc, "BackSave: one picture"))
+            using (var g = new TransactionGroup(_doc, "BackVer: one picture"))
             {
                 g.Start();
                 try { a(); } finally { g.RollBack(); }
@@ -289,7 +289,7 @@ namespace RevitBackSave
 
         bool Tx(Action a)
         {
-            using (var t = new Transaction(_doc, "BackSave picture"))
+            using (var t = new Transaction(_doc, "BackVer picture"))
             {
                 t.Start();
                 try { a(); return t.Commit() == TransactionStatus.Committed; }

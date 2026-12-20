@@ -9,7 +9,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>
     /// Writes the import report as a PDF: one card per element that did not come back as a native
@@ -167,7 +167,7 @@ namespace RevitBackSave
             {
                 _pdf.NewPage();
                 _pageNo++;
-                _pdf.Text(_reg, 16, Mute, Margin, 30, _reg.Fit("BackSave – Downgrade report  ·  " + _r.SourceFile + "  ·  Revit " + _r.SourceRevitVersion + " → " + _r.TargetRevitVersion, 16, W - 2 * Margin - 120));
+                _pdf.Text(_reg, 16, Mute, Margin, 30, _reg.Fit("BackVer – Downgrade report  ·  " + _r.SourceFile + "  ·  Revit " + _r.SourceRevitVersion + " → " + _r.TargetRevitVersion, 16, W - 2 * Margin - 120));
                 _pdf.Text(_reg, 16, Mute, W - Margin - 80, 30, "Page " + _pageNo);
                 _y = 80;
             }

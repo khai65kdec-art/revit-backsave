@@ -6,7 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>
     /// Small vector PDF writer: real (selectable, searchable) text with an embedded TrueType font,
@@ -177,7 +177,7 @@ namespace RevitBackSave
             _adv = new ushort[ng];
             for (int g = 0; g < ng; g++) _adv[g] = (ushort)U16(t["hmtx"] + 4 * Math.Min(g, nh - 1));
             ReadCmap(t["cmap"]);
-            PsName = "BackSave" + name;
+            PsName = "BackVer" + name;
         }
 
         int U16(int o) => (Data[o] << 8) | Data[o + 1];

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>Reads views (cameras, sections, elevations, plans, drafting) and the project site.</summary>
     public static class ViewIO
@@ -147,7 +147,7 @@ namespace RevitBackSave
         {
             var s = _m.Site;
             if (s == null) return;
-            Tx("BackSave: site", () =>
+            Tx("BackVer: site", () =>
             {
                 var site = _doc.SiteLocation;
                 site.Latitude = s.Latitude;
@@ -180,13 +180,13 @@ namespace RevitBackSave
                 var existing = OfClass<View>().FirstOrDefault(x => !x.IsTemplate && (x.Name == v.Name || x.Name == CleanName(v.Name)) && KindOf(x) == v.ViewType);
                 ElementId id = null;
                 string err = null;
-                bool ok = Tx("BackSave: view " + v.Name, () =>
+                bool ok = Tx("BackVer: view " + v.Name, () =>
                 {
                     View nv = existing ?? CreateView(v);
                     if (existing == null)
                     {
                         string clean = CleanName(v.Name);
-                        if (names.Contains(clean)) clean += " (BackSave)";
+                        if (names.Contains(clean)) clean += " (BackVer)";
                         try { nv.Name = clean; names.Add(clean); } catch { }
                     }
                     id = nv.Id;
@@ -202,7 +202,7 @@ namespace RevitBackSave
                 // Settings: each in its own transaction so one refusal does not undo the view.
                 var view = (View)_doc.GetElement(id);
                 var problems = new List<string>();
-                void Try(string what, Action a) { if (!Tx("BackSave: view " + what, a)) problems.Add(what + " (" + _lastError + ")"); }
+                void Try(string what, Action a) { if (!Tx("BackVer: view " + what, a)) problems.Add(what + " (" + _lastError + ")"); }
                 if (v.Scale > 0 && !(view is View3D p3 && p3.IsPerspective) && v.ViewType != "DraftingView" || v.ViewType == "DraftingView" && v.Scale > 0)
                     Try("scale", () => view.Scale = v.Scale);
                 Try("detail level", () => view.DetailLevel = (ViewDetailLevel)v.DetailLevel);
@@ -217,7 +217,7 @@ namespace RevitBackSave
                     bool done = false;
                     for (int mode = 0; mode < 3 && !done; mode++)
                     {
-                        done = Tx("BackSave: view crop region", () => ApplyCrop(view, v, mode));
+                        done = Tx("BackVer: view crop region", () => ApplyCrop(view, v, mode));
                         if (!done) errs.Add("try " + (mode + 1) + ": " + (mode == 0 ? _lastDetail : _lastError));
                     }
                     if (!done) problems.Add("crop region (" + string.Join(" | ", errs) + ")");

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BackSave – Downgrade Revit files</title>
+<title>BackVer – Downgrade Revit files</title>
 <link rel="icon" href="favicon.png">
 <style>
   :root { --bg:#fff; --ink:#111; --mute:#777; --line:#eaeaea; --soft:#f6f6f6; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
@@ -51,7 +51,7 @@
 </head>
 <body>
 <div class="wrap">
-<header><img src="favicon.png" alt="" width="28" height="28"><h1>BackSave</h1></header>
+<header><img src="favicon.png" alt="" width="28" height="28"><h1>BackVer</h1></header>
 <p class="lead">Move a Revit model to an older version, keep as much as possible. Runs on your computer; nothing is uploaded.</p>
 <nav>
   <button data-tab="check" class="on">Check/button>
@@ -98,7 +98,7 @@
       <tr><td>Worksets</td><td>Kept by name when worksharing is enabled in the new project before rebuilding</td></tr>
       <tr><td>Dimensions, spot elevations, keynotes, legends, links, groups</td><td><span class="pill p-failed">not transferred</span> each one listed in the PDF report with a picture</td></tr>
     </table>
-    <p class="warn" style="margin-top:14px">No tool can keep 100%: features that exist only in the newer version have no place in the older one. BackSave never drops anything silently: every element is in the report with its status and reason, and can be exported to CSV.</p></details>
+    <p class="warn" style="margin-top:14px">No tool can keep 100%: features that exist only in the newer version have no place in the older one. BackVer never drops anything silently: every element is in the report with its status and reason, and can be exported to CSV.</p></details>
   </div>
 </section>
 
@@ -127,7 +127,7 @@
 </section>
 </main>
 <footer>
-  BackSave · MIT licence · independent project, not affiliated with Autodesk. No code from other downgrade services is used.
+  BackVer · MIT licence · independent project, not affiliated with Autodesk. No code from other downgrade services is used.
   <details>
     <summary>Support this project</summary>
     <div class="donate">
@@ -288,19 +288,19 @@ $("#fromVer").addEventListener("change", renderGuide); $("#toVer").addEventListe
 function renderGuide() {
   const from = +$("#fromVer").value, to = +$("#toVer").value, out = $("#guideOut");
   if (to >= from) { out.innerHTML = `<p class="err">The target must be older than the source.</p>`; return; }
-  const zip = v => `../releases/RevitBackSave_${v}.zip`;
+  const zip = v => `../releases/RevitBackVer_${v}.zip`;
   out.innerHTML = `
   <ol class="steps">
     <li><b>Install the add-in</b>: close Revit and run <code>Install.cmd</code> (it installs every Revit version it finds), or unzip manually:
       <a class="btn ghost" href="${zip(from)}" download>Add-in cho Revit ${from}</a>
       <a class="btn ghost" href="${zip(to)}" download>Add-in cho Revit ${to}</a><br>
       <span class="note">Unzip into <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> and <code>...\\Addins\\${to}\\</code>
-      (you get <code>RevitBackSave.addin</code> and a <code>RevitBackSave</code> folder). Restart Revit and choose "Always Load".</span></li>
-    <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackSave</b> tab → <b>1. Export</b>, save the <code>.rbk</code> file.
+      (you get <code>RevitBackVer.addin</code> and a <code>RevitBackVer</code> folder). Restart Revit and choose "Always Load".</span></li>
+    <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackVer</b> tab → <b>1. Export</b>, save the <code>.rbk</code> file.
       <span class="note">For a central model, open it with "Detach from Central".</span></li>
     <li><b>In Revit ${to}</b>: File → New → Project with your <b>company template</b> (ideally with your door/window/furniture families).
       To keep worksets, turn on Collaborate → Worksharing first.</li>
-    <li><b>BackSave</b> tab → <b>2. Rebuild</b>, choose the <code>.rbk</code> file.
+    <li><b>BackVer</b> tab → <b>2. Rebuild</b>, choose the <code>.rbk</code> file.
       When asked, choose the <b>Revit ${to}</b> family library folder (for example <code>C:\\ProgramData\\Autodesk\\RVT ${to}\\Libraries</code>) so families come back as real families.</li>
     <li>When it finishes, <b>Save As</b> a <code>.rvt</code>. Read <code>*_report.pdf</code>, or open <code>*_report.json</code> in tab "4. Result report" to filter and export CSV.</li>
   </ol>`;
@@ -444,7 +444,7 @@ function downloadCsv() {
   const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = (report.SourceFile || "report").replace(/\.\w+$/, "") + "_backsave.csv";
+  a.download = (report.SourceFile || "report").replace(/\.\w+$/, "") + "_backver.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

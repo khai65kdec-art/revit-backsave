@@ -10,13 +10,13 @@ using Autodesk.Revit.UI;
 using TaskDialog = Autodesk.Revit.UI.TaskDialog;
 using TaskDialogResult = Autodesk.Revit.UI.TaskDialogResult;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     public class App : IExternalApplication
     {
         public Result OnStartup(UIControlledApplication app)
         {
-            const string tab = "BackSave";
+            const string tab = "BackVer";
             try { app.CreateRibbonTab(tab); } catch { }
             var panel = app.CreateRibbonPanel(tab, "Downgrade");
             string dll = Assembly.GetExecutingAssembly().Location;
@@ -38,7 +38,7 @@ namespace RevitBackSave
         {
             try
             {
-                var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("RevitBackSave.Resources." + name);
+                var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("RevitBackVer.Resources." + name);
                 if (s == null) return null;
                 var img = new System.Windows.Media.Imaging.BitmapImage();
                 img.BeginInit();
@@ -60,27 +60,27 @@ namespace RevitBackSave
             var doc = data.Application.ActiveUIDocument?.Document;
             if (doc == null || doc.IsFamilyDocument)
             {
-                TaskDialog.Show("BackSave", "Open a project (.rvt) first.");
+                TaskDialog.Show("BackVer", "Open a project (.rvt) first.");
                 return Result.Cancelled;
             }
             string name = string.IsNullOrEmpty(doc.PathName) ? doc.Title : Path.GetFileNameWithoutExtension(doc.PathName);
-            using (var dlg = new SaveFileDialog { Filter = "BackSave package (*.rbk)|*.rbk", FileName = name + "_R" + doc.Application.VersionNumber + ".rbk" })
+            using (var dlg = new SaveFileDialog { Filter = "BackVer package (*.rbk)|*.rbk", FileName = name + "_R" + doc.Application.VersionNumber + ".rbk" })
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return Result.Cancelled;
                 try
                 {
                     var ex = new Exporter(doc);
-                    var td0 = new TaskDialog("BackSave")
+                    var td0 = new TaskDialog("BackVer")
                     {
                         MainInstruction = "Take pictures for the report?",
-                        MainContent = "BackSave takes a picture of each element that may not come back as a native element, and of each 2D item " +
+                        MainContent = "BackVer takes a picture of each element that may not come back as a native element, and of each 2D item " +
                                       "(up to 300 pictures, about 10 minutes at most). The original model is not changed.",
                         CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
                     };
                     if (td0.Show() != TaskDialogResult.Yes) ex.MaxImages = 0;
                     ex.Run(dlg.FileName, doc.Application.VersionNumber);
                     var m = ex.Model;
-                    TaskDialog.Show("BackSave", $"Exported: {dlg.FileName}\n\n" +
+                    TaskDialog.Show("BackVer", $"Exported: {dlg.FileName}\n\n" +
                         $"Levels: {m.Levels.Count}, Grids: {m.Grids.Count}, Walls: {m.Walls.Count}, Floors/Ceilings: {m.Slabs.Count}\n" +
                         $"Family instances: {m.Instances.Count}, Rooms: {m.Rooms.Count}, Other elements: {m.Others.Count}, 2D items: {m.Annotations.Count}\n" +
                         $"View: {m.Views.Count}, Sheet: {m.Sheets.Count}, Schedule: {m.Schedules.Count}\n\n" +
@@ -90,7 +90,7 @@ namespace RevitBackSave
                 catch (Exception e)
                 {
                     message = e.Message;
-                    TaskDialog.Show("BackSave", "Export failed: " + e);
+                    TaskDialog.Show("BackVer", "Export failed: " + e);
                     return Result.Failed;
                 }
             }
@@ -105,21 +105,21 @@ namespace RevitBackSave
             var doc = data.Application.ActiveUIDocument?.Document;
             if (doc == null || doc.IsFamilyDocument)
             {
-                TaskDialog.Show("BackSave", "Create a new project (File > New > Project) from your template, then run this again.");
+                TaskDialog.Show("BackVer", "Create a new project (File > New > Project) from your template, then run this again.");
                 return Result.Cancelled;
             }
             string pkg;
-            using (var dlg = new OpenFileDialog { Filter = "BackSave package (*.rbk)|*.rbk" })
+            using (var dlg = new OpenFileDialog { Filter = "BackVer package (*.rbk)|*.rbk" })
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return Result.Cancelled;
                 pkg = dlg.FileName;
             }
             string lib = null;
-            var ask = new TaskDialog("BackSave")
+            var ask = new TaskDialog("BackVer")
             {
                 MainInstruction = "Family library for this Revit version",
                 MainContent = "If you have a folder of .rfa files for this Revit version (same family names as the original model), " +
-                              "BackSave loads them so doors, windows, furniture... come back as real families. " +
+                              "BackVer loads them so doors, windows, furniture... come back as real families. " +
                               "Families it cannot find are kept as shapes (DirectShape) with all their parameters.",
                 CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No,
                 FooterText = "Yes = choose a folder, No = skip",
@@ -141,7 +141,7 @@ namespace RevitBackSave
                     reportPath = ReportFiles.Save(pkg, imp.Report, zip);
                 }
                 var r = imp.Report;
-                var td = new TaskDialog("BackSave")
+                var td = new TaskDialog("BackVer")
                 {
                     MainInstruction = "Rebuild finished",
                     MainContent =
@@ -159,7 +159,7 @@ namespace RevitBackSave
             catch (Exception e)
             {
                 message = e.Message;
-                TaskDialog.Show("BackSave", "Rebuild failed: " + e);
+                TaskDialog.Show("BackVer", "Rebuild failed: " + e);
                 return Result.Failed;
             }
         }

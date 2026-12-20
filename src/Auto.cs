@@ -8,11 +8,11 @@ using Autodesk.Revit.DB.Events;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
 
-namespace RevitBackSave
+namespace RevitBackVer
 {
     /// <summary>
     /// Unattended mode, for testing and batch use. When Revit starts and the file
-    /// %TEMP%\RevitBackSave\auto_&lt;version&gt;.json exists, the add-in runs the job once, writes
+    /// %TEMP%\RevitBackVer\auto_&lt;version&gt;.json exists, the add-in runs the job once, writes
     /// a status file next to it and deletes the job file. Revit stays open (close it afterwards).
     ///
     /// Export job: {"Mode":"export","Input":"C:\\a.rvt","Output":"C:\\a.rbk"}
@@ -39,9 +39,9 @@ namespace RevitBackSave
         // which can differ when Revit is started from another program.
         static readonly string[] Dirs =
         {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevitBackSave"),
-            Path.Combine(Path.GetTempPath(), "RevitBackSave"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "RevitBackSave"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RevitBackVer"),
+            Path.Combine(Path.GetTempPath(), "RevitBackVer"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "RevitBackVer"),
         };
         public static string Dir = Dirs[0];
 
