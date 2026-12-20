@@ -19,8 +19,8 @@ The .rvt format is closed. Revit cannot "Save As" an older version and no web pa
 2. Newer Revit: open the model → **BackSave** tab → **1. Export** → save the `.rbk` package. Say *Yes* to pictures for the report.
 3. Older Revit: File → New → Project from your company template (turn on worksharing first if you want to keep worksets) → **2. Rebuild** → choose the `.rbk` and, ideally, the family library folder of the older version.
 4. Save As `.rvt`. Next to it you get:
-   - `*_report.pdf`: a card for every element, view or 2D item that was not fully kept, with a **picture** (the item in solid red, everything around it grey and see-through inside a section box; 2D items cropped in their own view), **location** (level, view, X/Y/Z in mm), **category, family and type**, and the **reason**.
-   - `*_report.json`: the same data; open it in `web/index.html` (tab 4) to filter, search and export CSV.
+   - `*_report.pdf`: a short report. Summary, one **overview plan per level** (red: cannot be transferred, orange: kept as a shape), one **card per family type and reason** for real losses (count, levels, views, IDs and one picture with all items of the group in red), and a table of everything kept with changes. Text is real PDF text, sharp at any zoom.
+   - `*_report.xlsx`: every element with its ID, status, category, family, type, level, view, X/Y/Z (mm) and reason, ready to filter in Excel. `*_report.json` has the same data for `web/index.html` (tab 4).
 
 ### What is kept
 - **Native elements:** levels, grids, basic walls (type, layers, heights, constraints, location line), floors, ceilings, rooms, and family instances (doors, windows, furniture, columns, beams...) when the family exists in the template or the family library.
@@ -90,7 +90,7 @@ BackSave chuyển mô hình Revit về **bản cũ hơn** (2027/2026/2025/2024/2
 1. Tắt Revit, chạy **`Install.cmd`** (tự cài cho mọi bản Revit 2022–2027 trên máy), hoặc giải nén `releases/RevitBackSave_<version>.zip` vào `%AppData%\Autodesk\Revit\Addins\<version>\` cho **cả bản mới và bản cũ**.
 2. Revit bản mới: mở file → tab **BackSave** → **1. Export** → lưu gói `.rbk` (chọn *Yes* để chụp ảnh cho báo cáo).
 3. Revit bản cũ: File → New → Project từ template công ty (bật Worksharing trước nếu muốn giữ workset) → **2. Rebuild** → chọn `.rbk` và thư mục thư viện family của bản cũ.
-4. Save As `.rvt`. Cạnh file sẽ có `*_report.pdf`: mỗi đối tượng, view hoặc mục 2D không giữ trọn vẹn có ảnh minh họa (đối tượng tô đỏ, xung quanh xám mờ trong section box), vị trí (level, view, tọa độ mm), category/family/type và lý do. File `*_report.json` mở bằng `web/index.html` để lọc và xuất CSV.
+4. Save As `.rvt`. Cạnh file sẽ có `*_report.pdf` (báo cáo ngắn: tổng quan, mỗi tầng một mặt bằng tô màu các chỗ có vấn đề, mỗi nhóm family type một thẻ có ảnh, bảng các mục giữ được nhưng có thay đổi) và `*_report.xlsx` (danh sách đầy đủ từng ID để lọc trong Excel).
 
 **Giữ được:** level, grid, tường, sàn, trần, phòng, family (nếu có ở bản cũ) dạng gốc; các đối tượng còn lại giữ hình dạng, vật liệu và toàn bộ thông số; shared parameter (giữ GUID); mặt bằng, mặt cắt, mặt đứng, callout, drafting view, view 3D và camera render (vị trí mắt, phối cảnh, section box, crop), view range, tỷ lệ, kiểu hiển thị, ẩn/hiện category, view template, cài đặt render; sun settings, tọa độ địa lý, hướng bắc thực; text, detail line, filled region, tag, room tag, detail component; sheet, schedule; workset.
 

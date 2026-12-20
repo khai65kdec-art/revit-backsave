@@ -33,6 +33,17 @@ namespace RevitBackSave
         [DataMember(Order = 19)] public List<LostItem> Lost = new List<LostItem>();
         [DataMember(Order = 20)] public SiteData Site;
         [DataMember(Order = 21)] public List<AnnoData> Annotations = new List<AnnoData>();
+        [DataMember(Order = 22)] public List<LevelImage> LevelImages = new List<LevelImage>();
+    }
+
+    [DataContract]
+    public class LevelImage
+    {
+        [DataMember(Order = 0)] public string Level;
+        [DataMember(Order = 1)] public string View;
+        [DataMember(Order = 2)] public string Image;
+        [DataMember(Order = 3)] public int Red;      // items that cannot be transferred
+        [DataMember(Order = 4)] public int Orange;   // items kept as shapes
     }
 
     [DataContract]
@@ -352,6 +363,7 @@ namespace RevitBackSave
         [DataMember(Order = 11)] public List<CountData> NotMigrated = new List<CountData>();
         [DataMember(Order = 12)] public List<string> Log = new List<string>();
         [DataMember(Order = 13)] public List<LostItem> Lost = new List<LostItem>();
+        [DataMember(Order = 14)] public List<LevelImage> LevelImages = new List<LevelImage>();
     }
 
     [DataContract]

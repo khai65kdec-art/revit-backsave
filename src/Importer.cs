@@ -46,6 +46,7 @@ namespace RevitBackSave
             Report.ImportedAt = DateTime.Now.ToString("s");
             Report.NotMigrated = _m.NotMigrated;
             Report.Lost = _m.Lost ?? new List<LostItem>();
+            Report.LevelImages = _m.LevelImages ?? new List<LevelImage>();
 
             using (var tg = new TransactionGroup(_doc, "BackSave: import"))
             {

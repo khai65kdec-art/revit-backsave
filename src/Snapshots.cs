@@ -42,7 +42,6 @@ namespace RevitBackSave
                     try
                     {
                         View3D view = null;
-                        var ogs = Highlight();
                         Tx(() =>
                         {
                             var vft = new FilteredElementCollector(_doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
@@ -56,19 +55,8 @@ namespace RevitBackSave
                                 try { view.SetCategoryHidden(new ElementId(bic), true); } catch { }
                             }
                         });
-
-                        // 1) elements, most likely to need a picture first
-                        var candidates = _m.Others.Cast<ElementData>()
-                            .Concat(_m.Walls.Where(w => !w.NativeOk))
-                            .Concat(_m.Slabs.Where(x => !x.NativeOk))
-                            .Concat(_m.Instances.Where(x => !x.NativeOk))
-                            .Concat(_m.Instances.Where(x => x.NativeOk))
-                            .Where(d => d.Center != null && d.Size != null)
-                            .ToList();
-                        // Everything in the view is greyed and see-through; only the subject is solid red.
                         // Ghost is set per element, not per category: an element override cannot switch off a
-                        // category's halftone or transparency, so the subject would stay pale. Replacing the
-                        // subject's own element override with solid red gives a clean, opaque highlight.
+                        // category's halftone or transparency, so the subject would stay pale.
                         Tx(() =>
                         {
                             var ghost = Ghost();
@@ -78,75 +66,106 @@ namespace RevitBackSave
                                 try { view.SetElementOverrides(e.Id, ghost); } catch { }
                             }
                         });
-                        foreach (var d in candidates)
+
+                        // 1) One picture per family type: every element of the group in red together.
+                        var candidates = _m.Others.Cast<ElementData>()
+                            .Concat(_m.Walls.Where(w => !w.NativeOk))
+                            .Concat(_m.Slabs.Where(x => !x.NativeOk))
+                            .Concat(_m.Instances)
+                            .Where(d => d.Center != null && d.Size != null && _doc.GetElement(Ids.To(d.Id)) != null)
+                            .ToList();
+                        var groups = candidates.GroupBy(d => Key(d.Category, d.Family, d.Type)).OrderByDescending(g => g.Count()).ToList();
+                        foreach (var g in groups)
                         {
                             if (shots >= _max || clock.Elapsed > Budget) break;
-                            var id = Ids.To(d.Id);
-                            if (_doc.GetElement(id) == null) continue;
+                            var members = g.ToList();
                             byte[] png = null;
                             Scoped(() =>
                             {
                                 bool ok = Tx(() =>
                                 {
-                                    double r = Math.Max(4.0, Math.Max(d.Size[0], Math.Max(d.Size[1], d.Size[2])) * 1.2);
-                                    var c = Geo.X(d.Center);
-                                    view.SetSectionBox(new BoundingBoxXYZ { Min = c - new XYZ(r, r, r), Max = c + new XYZ(r, r, r) });
-                                    view.SetElementOverrides(id, ogs);
-                                    // Glass keeps its material transparency whatever the override says, so make the
-                                    // subject's own materials opaque for this one picture (rolled back right after).
-                                    var el = _doc.GetElement(id);
-                                    foreach (var mid in el.GetMaterialIds(false))
-                                        if (_doc.GetElement(mid) is Material mat && mat.Transparency > 0)
-                                            try { mat.Transparency = 0; } catch { }
+                                    var min = new XYZ(members.Min(d => d.Center[0] - d.Size[0] / 2), members.Min(d => d.Center[1] - d.Size[1] / 2), members.Min(d => d.Center[2] - d.Size[2] / 2));
+                                    var max = new XYZ(members.Max(d => d.Center[0] + d.Size[0] / 2), members.Max(d => d.Center[1] + d.Size[1] / 2), members.Max(d => d.Center[2] + d.Size[2] / 2));
+                                    var pad = Math.Max(4.0, (max - min).GetLength() * 0.15);
+                                    view.SetSectionBox(new BoundingBoxXYZ { Min = min - new XYZ(pad, pad, pad), Max = max + new XYZ(pad, pad, pad) });
+                                    var red = Highlight();
+                                    foreach (var d in members)
+                                    {
+                                        var el = _doc.GetElement(Ids.To(d.Id));
+                                        view.SetElementOverrides(el.Id, red);
+                                        // Glass keeps its material transparency whatever the override says, so make the
+                                        // subject's own materials opaque for this one picture (rolled back right after).
+                                        foreach (var mid in el.GetMaterialIds(false))
+                                            if (_doc.GetElement(mid) is Material mat && mat.Transparency > 0)
+                                                try { mat.Transparency = 0; } catch { }
+                                    }
                                 });
-                                if (ok) png = Export(view.Id, "e" + d.Id, 720);
+                                if (ok) png = Export(view.Id, "g" + shots, 900);
                             });
                             if (png == null) continue;
-                            d.Image = "images/" + d.Id + ".png";
-                            _out[d.Image] = png;
+                            string key = "images/g" + shots + ".png";
+                            _out[key] = png;
+                            foreach (var d in members) d.Image = key;
                             shots++;
                         }
 
-                        // 2) 2D items: the view that holds them, cropped around the item, item in red, rest halftone.
+                        // 2) 2D items, also one picture per type: the view holding most of them, all of them in red.
                         int viewShots = 0;
                         var twoD = _m.Lost.Where(l => _lostViews.TryGetValue(l.Id, out var lv) && lv > 0)
-                            .Select(l => (l.Id, _lostViews[l.Id], (Action<string>)(k => l.Image = k)))
+                            .Select(l => (Key: Key(l.Category, l.Family, l.Type), l.Id, ViewId: _lostViews[l.Id], Set: (Action<string>)(k => l.Image = k)))
                             .Concat(_m.Annotations.Where(x => x.Kind == "Tag" || x.Kind == "Detail" || x.Kind == "RoomTag")
-                                .Select(x => (x.Id, x.ViewId, (Action<string>)(k => x.Image = k))))
-                            .ToList();
-                        foreach (var (itemId, viewId, setImage) in twoD)
+                                .Select(x => (Key: Key(x.Category, x.FamilyName, x.TypeName), x.Id, ViewId: x.ViewId, Set: (Action<string>)(k => x.Image = k))))
+                            .GroupBy(x => x.Key).ToList();
+                        foreach (var g in twoD)
                         {
                             if (viewShots >= 150 || clock.Elapsed > Budget) break;
-                            var v = _doc.GetElement(Ids.To(viewId)) as View;
-                            var el = _doc.GetElement(Ids.To(itemId));
-                            if (v == null || el == null || v.IsTemplate || !v.CanBePrinted) continue;
+                            var best = g.GroupBy(x => x.ViewId).OrderByDescending(v => v.Count()).First();
+                            var v = _doc.GetElement(Ids.To(best.Key)) as View;
+                            if (v == null || v.IsTemplate || !v.CanBePrinted) continue;
+                            var els = best.Select(x => _doc.GetElement(Ids.To(x.Id))).Where(e => e != null).ToList();
+                            if (els.Count == 0) continue;
                             byte[] png = null;
                             Scoped(() =>
                             {
-                                Tx(() =>
-                                {
-                                    var half = new OverrideGraphicSettings();
-                                    half.SetHalftone(true);
-                                    foreach (var e in new FilteredElementCollector(_doc, v.Id).WhereElementIsNotElementType())
-                                        if (e.Id != el.Id) try { v.SetElementOverrides(e.Id, half); } catch { }
-                                    var red = new OverrideGraphicSettings();
-                                    var rc = new Color(230, 30, 30);
-                                    red.SetProjectionLineColor(rc);
-                                    red.SetProjectionLineWeight(10);
-                                    var solid = SolidFill();
-                                    if (solid != null) { red.SetSurfaceForegroundPatternId(solid.Id); red.SetSurfaceForegroundPatternColor(rc); }
-                                    v.SetElementOverrides(el.Id, red);
-                                });
-                                Tx(() => CropAround(v, el));
-                                png = Export(v.Id, "a" + itemId, 1000);
+                                Tx(() => Mark(v, els.Select(e => e.Id).ToList(), new List<ElementId>()));
+                                Tx(() => CropAround(v, els));
+                                png = Export(v.Id, "a" + viewShots, 1200);
                             });
                             if (png == null) continue;
-                            string key = "images/a" + itemId + ".png";
+                            string key = "images/a" + viewShots + ".png";
                             _out[key] = png;
-                            setImage(key);
+                            foreach (var x in g) x.Set(key);
                             viewShots++;
                         }
-                        _log($"pictures: {shots} elements, {viewShots} 2D items, {clock.Elapsed.TotalSeconds:0}s");
+
+                        // 3) One overview plan per level: red = cannot be transferred, orange = kept as a shape.
+                        int levelShots = 0;
+                        var plans = new FilteredElementCollector(_doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
+                            .Where(p => !p.IsTemplate && p.CanBePrinted && p.ViewType == ViewType.FloorPlan && p.GenLevel != null).ToList();
+                        foreach (var lvl in _m.Levels)
+                        {
+                            if (clock.Elapsed > Budget) break;
+                            var plan = plans.Where(p => Ids.Of(p.GenLevel.Id) == lvl.Id).OrderBy(p => p.Name.Length).FirstOrDefault();
+                            if (plan == null) continue;
+                            var red = _m.Lost.Where(l => l.LevelName == lvl.Name || _lostViews.TryGetValue(l.Id, out var lv) && lv == Ids.Of(plan.Id))
+                                .Select(l => Ids.To(l.Id)).ToList();
+                            var orange = _m.Others.Cast<ElementData>().Concat(_m.Walls.Where(w => !w.NativeOk)).Concat(_m.Slabs.Where(x => !x.NativeOk))
+                                .Concat(_m.Instances.Where(x => !x.NativeOk))
+                                .Where(d => d.LevelName == lvl.Name).Select(d => Ids.To(d.Id)).ToList();
+                            if (red.Count + orange.Count == 0) continue;
+                            byte[] png = null;
+                            Scoped(() =>
+                            {
+                                Tx(() => Mark(plan, red, orange));
+                                png = Export(plan.Id, "l" + levelShots, 1600);
+                            });
+                            if (png == null) continue;
+                            string key = "images/level" + levelShots + ".png";
+                            _out[key] = png;
+                            _m.LevelImages.Add(new LevelImage { Level = lvl.Name, View = plan.Name, Image = key, Red = red.Count, Orange = orange.Count });
+                            levelShots++;
+                        }
+                        _log($"pictures: {shots} type groups, {viewShots} 2D groups, {levelShots} level plans, {clock.Elapsed.TotalSeconds:0}s");
                     }
                     finally { tg.RollBack(); }
                 }
@@ -186,10 +205,44 @@ namespace RevitBackSave
         FillPatternElement SolidFill() => new FilteredElementCollector(_doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
             .FirstOrDefault(f => f.GetFillPattern().IsSolidFill);
 
-        void CropAround(View v, Element el)
+        static string Key(string cat, string fam, string type) => (cat ?? "") + "|" + (fam ?? "") + "|" + (type ?? "");
+
+        /// <summary>Everything else halftone; red and orange items drawn strong and filled.</summary>
+        void Mark(View v, List<ElementId> red, List<ElementId> orange)
         {
-            var bb = el.get_BoundingBox(v);
-            if (bb == null) return;
+            var half = new OverrideGraphicSettings();
+            half.SetHalftone(true);
+            var strong = new HashSet<long>(red.Concat(orange).Select(Ids.Of));
+            foreach (var e in new FilteredElementCollector(_doc, v.Id).WhereElementIsNotElementType())
+                if (!strong.Contains(Ids.Of(e.Id))) try { v.SetElementOverrides(e.Id, half); } catch { }
+            var solid = SolidFill();
+            OverrideGraphicSettings Paint(Color c)
+            {
+                var o = new OverrideGraphicSettings();
+                o.SetProjectionLineColor(c); o.SetProjectionLineWeight(10);
+                o.SetCutLineColor(c); o.SetCutLineWeight(10);
+                if (solid != null)
+                {
+                    o.SetSurfaceForegroundPatternId(solid.Id); o.SetSurfaceForegroundPatternColor(c);
+                    o.SetCutForegroundPatternId(solid.Id); o.SetCutForegroundPatternColor(c);
+                }
+                return o;
+            }
+            var o1 = Paint(new Color(245, 140, 20));
+            foreach (var id in orange) try { v.SetElementOverrides(id, o1); } catch { }
+            var o2 = Paint(new Color(230, 30, 30));
+            foreach (var id in red) try { v.SetElementOverrides(id, o2); } catch { }
+        }
+
+        void CropAround(View v, List<Element> els)
+        {
+            var boxes = els.Select(e => e.get_BoundingBox(v)).Where(b => b != null).ToList();
+            if (boxes.Count == 0) return;
+            var bb = new BoundingBoxXYZ
+            {
+                Min = new XYZ(boxes.Min(b => b.Min.X), boxes.Min(b => b.Min.Y), boxes.Min(b => b.Min.Z)),
+                Max = new XYZ(boxes.Max(b => b.Max.X), boxes.Max(b => b.Max.Y), boxes.Max(b => b.Max.Z)),
+            };
             BoundingBoxXYZ crop;
             try { crop = v.CropBox; } catch { return; }
             if (crop == null) return;
