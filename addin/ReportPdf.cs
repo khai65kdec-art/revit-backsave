@@ -29,47 +29,48 @@ namespace RevitBackSave
 
             doc.Summary();
 
-            var notNative = r.Items.Where(i => i.Status != "native")
+            var notNative = r.Items.Where(i => i.Status != "native" || i.Category == "Views" && i.Note != null)
                 .OrderBy(i => StatusOrder(i.Status)).ThenBy(i => i.Category).ThenBy(i => i.Name).ToList();
-            doc.Section("A. Đối tượng không dựng lại được dạng gốc (" + notNative.Count + ")",
-                "Đối tượng 'hình khối' vẫn có trong file với đúng hình dạng, vật liệu và thông số, nhưng không còn là family/đối tượng hệ thống gốc.");
+            doc.Section("A. Elements and views not fully kept (" + notNative.Count + ")",
+                "Elements kept as shapes are in the model with their geometry, materials and parameters, but are no longer families or system elements.");
             foreach (var i in notNative)
                 doc.Card(StatusLabel(i.Status), StatusColor(i.Status), Image(zip, i.Image), new[]
                 {
                     ("Category", i.Category),
                     ("Family / Type", Join(i.Family, i.Type)),
-                    ("Tên", i.Name),
-                    ("ID gốc / ID mới", i.SourceId + (i.NewId >= 0 ? " / " + i.NewId : "")),
+                    ("Name", i.Name),
+                    ("Old ID / New ID", i.SourceId + (i.NewId >= 0 ? " / " + i.NewId : "")),
                     ("Level", i.LevelName),
-                    ("Vị trí (mm)", Xyz(i.Center)),
-                    ("Lý do", i.Note),
+                    ("Location (mm)", Xyz(i.Center)),
+                    ("View", i.View),
+                    ("Reason", i.Note),
                 });
 
             var lost = r.Lost ?? new List<LostItem>();
-            doc.Section("B. Không chuyển được (" + lost.Count + ")",
-                "Đối tượng 2D, link, nhóm và các view chưa hỗ trợ. Ảnh là view chứa đối tượng đó.");
+            doc.Section("B. Not transferred (" + lost.Count + ")",
+                "2D items, links, groups and unsupported views. The picture is the view that holds the item, with the item in red.");
             foreach (var l in lost.OrderBy(x => x.Category).ThenBy(x => x.View).Take(MaxLostCards))
-                doc.Card("Không chuyển", Color.FromArgb(185, 28, 28), Image(zip, l.Image), new[]
+                doc.Card("Not transferred", Color.FromArgb(185, 28, 28), Image(zip, l.Image), new[]
                 {
                     ("Category", l.Category),
                     ("Family / Type", Join(l.Family, l.Type)),
-                    ("Tên", l.Name),
-                    ("ID gốc", l.Id.ToString()),
+                    ("Name", l.Name),
+                    ("Old ID", l.Id.ToString()),
                     ("View", l.View),
                     ("Level", l.LevelName),
-                    ("Vị trí (mm)", Xyz(l.Center)),
-                    ("Lý do", l.Reason),
+                    ("Location (mm)", Xyz(l.Center)),
+                    ("Reason", l.Reason),
                 });
             if (lost.Count > MaxLostCards)
-                doc.Text($"... và {lost.Count - MaxLostCards} mục nữa (xem đầy đủ trong file report.json).");
+                doc.Text($"... and {lost.Count - MaxLostCards} more (see report.json for the full list).");
 
             doc.Finish();
             PdfWriter.Write(pdfPath, pages);
         }
 
         static int StatusOrder(string s) => s == "failed" ? 0 : s == "geometry" ? 1 : 2;
-        static string StatusLabel(string s) => s == "failed" ? "Không dựng được" : s == "geometry" ? "Giữ dạng hình khối" : "Bỏ qua";
-        static Color StatusColor(string s) => s == "failed" ? Color.FromArgb(185, 28, 28) : s == "geometry" ? Color.FromArgb(180, 83, 9) : Color.FromArgb(55, 48, 163);
+        static string StatusLabel(string s) => s == "failed" ? "Not rebuilt" : s == "geometry" ? "Kept as shape" : s == "native" ? "Partly kept" : "Skipped";
+        static Color StatusColor(string s) => s == "failed" ? Color.FromArgb(185, 28, 28) : s == "geometry" ? Color.FromArgb(180, 83, 9) : s == "native" ? Color.FromArgb(21, 128, 61) : Color.FromArgb(55, 48, 163);
         static string Join(string a, string b) => string.Join(" : ", new[] { a, b }.Where(x => !string.IsNullOrEmpty(x)));
         static string Xyz(double[] c) => c == null ? null : $"X {c[0] * 304.8:0}   Y {c[1] * 304.8:0}   Z {c[2] * 304.8:0}";
 
@@ -146,9 +147,9 @@ namespace RevitBackSave
                 _g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 _g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 _pageNo++;
-                _g.DrawString("BackSave – Báo cáo hạ version  ·  " + _r.SourceFile + "  ·  Revit " + _r.SourceRevitVersion + " → " + _r.TargetRevitVersion,
+                _g.DrawString("BackSave – Downgrade report  ·  " + _r.SourceFile + "  ·  Revit " + _r.SourceRevitVersion + " → " + _r.TargetRevitVersion,
                     _small, _mute, Margin, 30);
-                _g.DrawString("Trang " + _pageNo, _small, _mute, W - Margin - 90, 30);
+                _g.DrawString("Page " + _pageNo, _small, _mute, W - Margin - 90, 30);
                 _y = 80;
             }
 
@@ -169,15 +170,15 @@ namespace RevitBackSave
 
             public void Summary()
             {
-                _g.DrawString("Báo cáo hạ version Revit", _h, _ink, Margin, _y); _y += 60;
+                _g.DrawString("Revit downgrade report", _h, _ink, Margin, _y); _y += 60;
                 _g.DrawString($"{_r.SourceFile}   ·   Revit {_r.SourceRevitVersion} → {_r.TargetRevitVersion}   ·   {_r.ImportedAt}", _body, _mute, Margin, _y); _y += 50;
                 var stats = new[]
                 {
-                    ("Dựng lại dạng gốc", _r.Native, Color.FromArgb(22, 163, 74)),
-                    ("Giữ dạng hình khối", _r.Geometry, Color.FromArgb(180, 83, 9)),
-                    ("Bỏ qua", _r.Skipped, Color.FromArgb(55, 48, 163)),
-                    ("Không dựng được", _r.Failed, Color.FromArgb(185, 28, 28)),
-                    ("Không chuyển (2D, link...)", _r.Lost?.Count ?? 0, Color.FromArgb(185, 28, 28)),
+                    ("Rebuilt natively", _r.Native, Color.FromArgb(22, 163, 74)),
+                    ("Kept as shapes", _r.Geometry, Color.FromArgb(180, 83, 9)),
+                    ("Skipped", _r.Skipped, Color.FromArgb(55, 48, 163)),
+                    ("Not rebuilt", _r.Failed, Color.FromArgb(185, 28, 28)),
+                    ("Not transferred (2D, links...)", _r.Lost?.Count ?? 0, Color.FromArgb(185, 28, 28)),
                 };
                 int bw = (W - 2 * Margin - 4 * 16) / 5;
                 for (int i = 0; i < stats.Length; i++)
@@ -188,19 +189,19 @@ namespace RevitBackSave
                     _g.DrawString(stats[i].Item1, _small, _mute, new RectangleF(x + 14, _y + 66, bw - 20, 50));
                 }
                 _y += 150;
-                _g.DrawString($"Thông số đã ghi: {_r.ParamsSet}   ·   không ghi được: {_r.ParamsFailed}", _body, _ink, Margin, _y); _y += 50;
+                _g.DrawString($"Parameter values written: {_r.ParamsSet}   ·   not written: {_r.ParamsFailed}", _body, _ink, Margin, _y); _y += 50;
 
-                _g.DrawString("Theo category", _h2, _ink, Margin, _y); _y += 44;
+                _g.DrawString("By category", _h2, _ink, Margin, _y); _y += 44;
                 var rows = _r.Items.GroupBy(i => i.Category ?? "")
                     .Select(g => (g.Key, g.Count(x => x.Status == "native"), g.Count(x => x.Status == "geometry"), g.Count(x => x.Status == "skipped"), g.Count(x => x.Status == "failed")))
                     .OrderByDescending(x => x.Item2 + x.Item3 + x.Item4 + x.Item5).ToList();
-                Row("Category", "Gốc", "Hình khối", "Bỏ qua", "Lỗi", true);
+                Row("Category", "Native", "Shape", "Skipped", "Failed", true);
                 foreach (var row in rows) Row(row.Key, row.Item2.ToString(), row.Item3.ToString(), row.Item4.ToString(), row.Item5.ToString(), false);
                 if (_r.Lost != null && _r.Lost.Count > 0)
                 {
                     _y += 20; Need(80);
-                    _g.DrawString("Không chuyển được, theo category", _h2, _ink, Margin, _y); _y += 44;
-                    Row("Category", "Số lượng", "", "", "", true);
+                    _g.DrawString("Not transferred, by category", _h2, _ink, Margin, _y); _y += 44;
+                    Row("Category", "Count", "", "", "", true);
                     foreach (var g in _r.Lost.GroupBy(l => l.Category).OrderByDescending(g => g.Count())) Row(g.Key, g.Count().ToString(), "", "", "", false);
                 }
             }
@@ -242,7 +243,7 @@ namespace RevitBackSave
                     _g.DrawImage(image, box.X + (Img - iw) / 2, box.Y + (Img - ih) / 2, iw, ih);
                     image.Dispose();
                 }
-                else _g.DrawString("(không có ảnh)", _small, _mute, box.X + 70, box.Y + Img / 2 - 10);
+                else _g.DrawString("(no picture)", _small, _mute, box.X + 70, box.Y + Img / 2 - 10);
                 // status pill
                 int tx = box.Right + 24;
                 var size = _g.MeasureString(status, _label);

@@ -52,6 +52,7 @@ namespace RevitBackSave
             _m.ExportedAt = DateTime.Now.ToString("s");
             _m.SourceWorkshared = _doc.IsWorkshared;
             _m.ProjectInfo = Params.Read(_doc.ProjectInformation, _doc);
+            _m.Site = ViewIO.ExportSite(_doc);
 
             ExportLevels();
             ExportGrids();
@@ -316,12 +317,10 @@ namespace RevitBackSave
             foreach (var v in new FilteredElementCollector(_doc).OfClass(typeof(View)).Cast<View>())
             {
                 if (v.IsTemplate) continue;
-                if (v is ViewPlan vp && vp.GenLevel != null &&
-                    (v.ViewType == ViewType.FloorPlan || v.ViewType == ViewType.CeilingPlan || v.ViewType == ViewType.EngineeringPlan))
-                    _m.Views.Add(new ViewData { Id = Ids.Of(v.Id), Name = v.Name, ViewType = v.ViewType.ToString(), LevelId = Ids.Of(vp.GenLevel.Id), Scale = v.Scale });
-                else if (v is View3D v3 && !v3.IsPerspective)
-                    _m.Views.Add(new ViewData { Id = Ids.Of(v.Id), Name = v.Name, ViewType = "ThreeD", Scale = v.Scale });
-                else if (v is ViewSheet sh)
+                ViewData vd = null;
+                try { vd = ViewIO.Export(v, _doc); } catch { }
+                if (vd != null) { _m.Views.Add(vd); continue; }
+                if (v is ViewSheet sh)
                 {
                     var sd = new SheetData { Id = Ids.Of(sh.Id), Number = sh.SheetNumber, Name = sh.Name, Params = Params.Read(sh, _doc) };
                     var tb = new FilteredElementCollector(_doc, sh.Id).OfCategory(BuiltInCategory.OST_TitleBlocks).OfType<FamilyInstance>().FirstOrDefault();
@@ -477,7 +476,9 @@ namespace RevitBackSave
             {
                 if (e.Category == null || !e.ViewSpecific || e is View) continue;
                 if (RebuiltOnSheets.Contains((BuiltInCategory)(int)Ids.Of(e.Category.Id))) continue;
-                Lose(e, "2D / view-specific element (dimension, tag, text, detail...) is not transferred");
+                var anno = AnnoIO.Export(e, _doc);
+                if (anno != null) { _m.Annotations.Add(anno); continue; }
+                Lose(e, "This kind of 2D element (dimension, spot elevation, keynote, revision cloud...) is not transferred yet");
             }
             foreach (var l in new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_RvtLinks).WhereElementIsNotElementType())
                 Lose(l, "Revit link: downgrade the linked file separately and re-link it");

@@ -1,57 +1,68 @@
 <img src="docs/logo.png" width="96" align="right" alt="BackSave">
 
-# BackSave – Hạ version file Revit (2027/2026/2025/2024/2023 → bản cũ hơn, tối thiểu 2022)
+# BackSave – Downgrade Revit files
 
-Gồm 2 phần:
+**English** · [Tiếng Việt](#tiếng-việt)
 
-| Phần | Chạy ở đâu | Làm gì |
+BackSave moves a Revit model to an **older Revit version** (2027/2026/2025/2024/2023 → down to 2022) while losing as little as possible, and tells you exactly what could not be kept.
+
+| Part | Runs in | What it does |
 |---|---|---|
-| `web/index.html` | Trình duyệt, chạy offline, không upload file | Kiểm tra file .rvt lưu ở bản nào, hướng dẫn từng bước, xem gói .rbk, xem báo cáo + xuất CSV |
-| Add-in `RevitBackSave` | Trong Revit (bản mới và bản cũ) | Nút **1. Xuất gói** (bản mới) và **2. Dựng lại** (bản cũ) |
+| Add-in `RevitBackSave` | Revit (newer and older) | **1. Export** in the newer Revit, **2. Rebuild** in the older Revit |
+| `web/index.html` | Any browser, offline, never uploads | Check which version saved a .rvt, step-by-step guide, inspect a package, browse the report and export CSV |
 
-## Vì sao cần add-in
-File .rvt là định dạng đóng của Autodesk. Revit không cho Save As về bản cũ, và không trang web nào tự viết được file .rvt bản cũ
-(revitdowngrade.com và rvtconvert.com đều chạy bộ chuyển đổi mã đóng trên server). Chỉ Revit mới ghi được file .rvt hợp lệ,
-nên BackSave dùng chính Revit API: đọc hết dữ liệu ở bản mới, rồi dựng lại trong bản cũ.
+### Why an add-in
+The .rvt format is closed. Revit cannot "Save As" an older version and no web page can write an older .rvt (revitdowngrade.com and rvtconvert.com both run a closed-source converter on a server). Only Revit itself writes valid .rvt files, so BackSave uses the Revit API: it reads everything in the newer Revit and rebuilds it in the older one.
 
-## Cách dùng
-1. Giải nén `RevitBackSave_<version>.zip` vào `%AppData%\Autodesk\Revit\Addins\<version>\` cho **cả bản mới và bản cũ**.
-2. Revit bản mới: mở file → tab **BackSave** → **1. Xuất gói** → lưu `.rbk`.
-3. Revit bản cũ: File → New → Project từ template công ty (bật Worksharing trước nếu cần giữ workset) → **2. Dựng lại** → chọn `.rbk`
-   và (khuyên dùng) thư mục thư viện family của bản cũ.
-4. Save As `.rvt`. Cạnh file `.rbk` sẽ có:
-   - `*_report.pdf`: báo cáo có **ảnh minh họa, vị trí (level, view, tọa độ mm), category, family/type và lý do** cho từng đối tượng không giữ được dạng gốc và từng mục không chuyển được (2D, link, view chưa hỗ trợ...).
-   - `*_report.json`: cùng dữ liệu, mở bằng `web/index.html` (tab 4) để lọc, tìm và xuất CSV.
+### How to use
+1. Unzip `web/addin/RevitBackSave_<version>.zip` into `%AppData%\Autodesk\Revit\Addins\<version>\` for **both** the newer and the older Revit.
+2. Newer Revit: open the model → **BackSave** tab → **1. Export** → save the `.rbk` package. Say *Yes* to pictures for the report.
+3. Older Revit: File → New → Project from your company template (turn on worksharing first if you want to keep worksets) → **2. Rebuild** → choose the `.rbk` and, ideally, the family library folder of the older version.
+4. Save As `.rvt`. Next to it you get:
+   - `*_report.pdf`: a card for every element, view or 2D item that was not fully kept, with a **picture** (the item in solid red, everything around it grey and see-through inside a section box; 2D items cropped in their own view), **location** (level, view, X/Y/Z in mm), **category, family and type**, and the **reason**.
+   - `*_report.json`: the same data; open it in `web/index.html` (tab 4) to filter, search and export CSV.
 
-Ảnh được chụp ở bước 1 (Revit bản mới) trong một view 3D tạm, đối tượng tô đỏ, có section box quanh nó; mô hình gốc không bị thay đổi (mọi thay đổi tạm được hoàn tác). Tối đa 300 ảnh, khoảng 10 phút.
+### What is kept
+- **Native elements:** levels, grids, basic walls (type, layers, heights, constraints, location line), floors, ceilings, rooms, and family instances (doors, windows, furniture, columns, beams...) when the family exists in the template or the family library.
+- **Shapes (DirectShape):** roofs, stairs, railings, curtain panels and mullions, in-place families, MEP and any other modelled element, plus families missing from the older version. Same geometry, materials and category, with all parameters (built-in ones prefixed `BS_`). Doors and windows kept as shapes still cut their wall.
+- **Parameters:** project and shared parameters are recreated and filled, shared parameter GUIDs are kept. Project information.
+- **Views:** floor/ceiling/structural plans, sections, elevations, section callouts, drafting views, 3D and **camera (perspective) views** with eye position, direction, section box and crop region, view range, scale, detail level, visual style, hidden categories, view template (by name), view properties and render settings.
+- **Sun and location:** sun settings of each view, latitude/longitude, time zone and true north (project position), so sun paths and shadows match.
+- **Drawings:** text notes, detail lines (with line styles), filled regions, tags, room tags and detail components; sheets (number, name, title block, viewport positions); schedules (fields).
+- **Worksets:** by name, if the new project is workshared before rebuilding.
 
-## Dữ liệu được giữ
-- **Dựng lại dạng gốc (native):** Level, Grid, tường Basic (type + lớp vật liệu + chiều cao/ràng buộc/offset/location line), sàn, trần,
-  phòng (tên, số), family instance (cửa, cửa sổ, nội thất, cột, dầm...) khi family có trong template hoặc thư mục thư viện.
-- **Giữ dạng hình khối (DirectShape):** mái, cầu thang, lan can, vách kính, family in-place, MEP và mọi đối tượng có hình còn lại,
-  cùng các family không có ở bản cũ. Giữ hình dạng, vật liệu, category, toàn bộ thông số (thông số built-in thêm tiền tố `BS_`).
-  Cửa/cửa sổ dạng hình khối vẫn được khoét lỗ trên tường.
-- **Thông số:** project/shared parameter được tự tạo và gán lại, giữ GUID shared parameter. Thông tin dự án (Project Information).
-- **View, sheet, schedule:** mặt bằng, mặt bằng trần, 3D; sheet (số, tên, title block, vị trí viewport); schedule (đúng các cột).
-- **Không chuyển:** kích thước, tag, text, chi tiết 2D, nhóm (thành viên vẫn giữ, chỉ bỏ nhóm), file link. Tất cả được đếm trong báo cáo.
+### Known limits
+- Dimensions, spot elevations, keynotes, revision clouds, legends, area plans, walkthroughs, links and groups are not rebuilt (group members are kept, ungrouped). Each is listed in the PDF with a picture.
+- Special schedules (key schedules, notes blocks...) and a small share of parameter values (61 of 1,132 in testing) are not reproduced.
+- Elements kept as shapes are heavier than families, so the rebuilt file can be larger (6.4 MB → 39 MB in testing).
+- PDF pages are images (text is not selectable). Use the JSON/CSV to search.
+- Structural models with Steel Connections can freeze Revit 2027 on open if SQL Server Express LocalDB is broken (a Revit installation issue; repair LocalDB).
 
-## Chạy tự động (không cần bấm)
-Tạo `%LOCALAPPDATA%\RevitBackSave\auto_<version>.json` rồi mở Revit bản đó:
-- Xuất: `{"Mode":"export","Input":"D:\\a.rvt","Output":"D:\\a.rbk","Images":300}`
-- Dựng lại: `{"Mode":"import","Input":"D:\\a.rbk","Output":"D:\\a_2026.rvt","FamilyLibrary":"C:\\ProgramData\\Autodesk\\RVT 2026\\Libraries\\English"}`
+### Tested
+2026-12-20, Revit 2027 → 2026, DynamoSampleModel (6.4 MB): 59 native, 227 shapes, 8 skipped, 0 failed; PDF report 73 pages.
 
-Tiến trình ghi vào `auto_status.txt` cùng thư mục.
+### Unattended mode
+Create `%LOCALAPPDATA%\RevitBackSave\auto_<version>.json`, then start that Revit:
+- Export: `{"Mode":"export","Input":"D:\\a.rvt","Output":"D:\\a.rbk","Images":300}`
+- Rebuild: `{"Mode":"import","Input":"D:\\a.rbk","Output":"D:\\a_2026.rvt","FamilyLibrary":"C:\\ProgramData\\Autodesk\\RVT 2026\\Libraries\\English"}`
 
-## Build lại add-in
-Cần .NET SDK 8 và 10: `./build.sh` (hoặc `./build.sh 2023 2025`). Kết quả ở `dist/`.
+Progress goes to `auto_status.txt` in the same folder.
 
-## Đã kiểm tra thực tế
-2026-12-20, trên máy có Revit 2027 và 2026: file mẫu DynamoSampleModel (6,4 MB) hạ 2027 → 2026 thành công.
-59 đối tượng dựng lại dạng gốc, 227 giữ dạng hình khối kèm thông số, 8 vách kính giữ qua đố và tấm kính, 0 lỗi.
+### Build
+Needs .NET SDK 8 and 10: `./build.sh` (or `./build.sh 2023 2025`). Output in `dist/`.
 
-## Giới hạn đã biết
-- Schedule loại đặc biệt (ví dụ "How do I", schedule ghi chú/key) không tạo lại được.
-- Một phần nhỏ thông số không ghi được (61/1132 trong lần test), chủ yếu do kiểu dữ liệu khác giữa hai bản.
-- View mặt đứng, mặt cắt, chi tiết, render và đối tượng 2D (dim, tag, text, detail) chưa chuyển.
-- Family không có trong thư viện của bản cũ sẽ thành hình khối, nên file kết quả nặng hơn file gốc (6,4 MB → 39 MB trong lần test).
-- File kết cấu có Steel Connections có thể làm Revit 2027 treo khi mở nếu SQL Server Express LocalDB hỏng (lỗi cài đặt Revit, không phải add-in).
+---
+
+## Tiếng Việt
+
+BackSave chuyển mô hình Revit về **bản cũ hơn** (2027/2026/2025/2024/2023 → thấp nhất 2022), giảm tối đa phần bị mất và báo rõ những gì không giữ được.
+
+**Cách dùng**
+1. Giải nén `web/addin/RevitBackSave_<version>.zip` vào `%AppData%\Autodesk\Revit\Addins\<version>\` cho **cả bản mới và bản cũ**.
+2. Revit bản mới: mở file → tab **BackSave** → **1. Export** → lưu gói `.rbk` (chọn *Yes* để chụp ảnh cho báo cáo).
+3. Revit bản cũ: File → New → Project từ template công ty (bật Worksharing trước nếu muốn giữ workset) → **2. Rebuild** → chọn `.rbk` và thư mục thư viện family của bản cũ.
+4. Save As `.rvt`. Cạnh file sẽ có `*_report.pdf`: mỗi đối tượng, view hoặc mục 2D không giữ trọn vẹn có ảnh minh họa (đối tượng tô đỏ, xung quanh xám mờ trong section box), vị trí (level, view, tọa độ mm), category/family/type và lý do. File `*_report.json` mở bằng `web/index.html` để lọc và xuất CSV.
+
+**Giữ được:** level, grid, tường, sàn, trần, phòng, family (nếu có ở bản cũ) dạng gốc; các đối tượng còn lại giữ hình dạng, vật liệu và toàn bộ thông số; shared parameter (giữ GUID); mặt bằng, mặt cắt, mặt đứng, callout, drafting view, view 3D và camera render (vị trí mắt, phối cảnh, section box, crop), view range, tỷ lệ, kiểu hiển thị, ẩn/hiện category, view template, cài đặt render; sun settings, tọa độ địa lý, hướng bắc thực; text, detail line, filled region, tag, room tag, detail component; sheet, schedule; workset.
+
+**Chưa giữ được:** kích thước (dim), cao độ điểm, keynote, revision cloud, legend, link, nhóm; một phần nhỏ thông số. Tất cả đều có trong báo cáo PDF kèm ảnh.

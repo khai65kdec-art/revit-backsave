@@ -31,6 +31,8 @@ namespace RevitBackSave
         [DataMember(Order = 17)] public List<ScheduleData> Schedules = new List<ScheduleData>();
         [DataMember(Order = 18)] public List<CountData> NotMigrated = new List<CountData>();
         [DataMember(Order = 19)] public List<LostItem> Lost = new List<LostItem>();
+        [DataMember(Order = 20)] public SiteData Site;
+        [DataMember(Order = 21)] public List<AnnoData> Annotations = new List<AnnoData>();
     }
 
     [DataContract]
@@ -206,13 +208,101 @@ namespace RevitBackSave
     }
 
     [DataContract]
+    public class BoxData
+    {
+        [DataMember(Order = 0)] public double[] Origin;
+        [DataMember(Order = 1)] public double[] BasisX;
+        [DataMember(Order = 2)] public double[] BasisY;
+        [DataMember(Order = 3)] public double[] BasisZ;
+        [DataMember(Order = 4)] public double[] Min;
+        [DataMember(Order = 5)] public double[] Max;
+    }
+
+    [DataContract]
+    public class RangeData
+    {
+        [DataMember(Order = 0)] public string Plane;     // TopClipPlane, CutPlane, BottomClipPlane, ViewDepthPlane
+        [DataMember(Order = 1)] public long LevelId;     // source level id, -1 unlimited/current
+        [DataMember(Order = 2)] public string LevelMode; // Level | Unlimited | Current | Above | Below
+        [DataMember(Order = 3)] public double Offset;
+    }
+
+    [DataContract]
     public class ViewData
     {
         [DataMember(Order = 0)] public long Id;
         [DataMember(Order = 1)] public string Name;
-        [DataMember(Order = 2)] public string ViewType;
+        [DataMember(Order = 2)] public string ViewType;   // FloorPlan, CeilingPlan, EngineeringPlan, ThreeD, Section, Elevation, Detail, DraftingView
         [DataMember(Order = 3)] public long LevelId;
         [DataMember(Order = 4)] public int Scale;
+        [DataMember(Order = 5)] public bool CropActive;
+        [DataMember(Order = 6)] public bool CropVisible;
+        [DataMember(Order = 7)] public BoxData Crop;
+        [DataMember(Order = 8)] public List<RangeData> Range = new List<RangeData>();
+        [DataMember(Order = 9)] public bool Perspective;
+        [DataMember(Order = 10)] public double[] Eye;
+        [DataMember(Order = 11)] public double[] Up;
+        [DataMember(Order = 12)] public double[] Forward;
+        [DataMember(Order = 13)] public bool SectionBoxActive;
+        [DataMember(Order = 14)] public BoxData SectionBox;
+        [DataMember(Order = 15)] public double[] Origin;
+        [DataMember(Order = 16)] public double[] ViewDirection;
+        [DataMember(Order = 17)] public List<int> HiddenCategories = new List<int>();
+        [DataMember(Order = 18)] public List<ParamData> Params = new List<ParamData>();
+        [DataMember(Order = 19)] public string Template;
+        [DataMember(Order = 20)] public string SunType;
+        [DataMember(Order = 21)] public List<ParamData> SunParams = new List<ParamData>();
+        [DataMember(Order = 22)] public string Lighting;      // rendering settings: LightingSource
+        [DataMember(Order = 23)] public string ResolutionTarget;
+        [DataMember(Order = 24)] public double ResolutionValue;
+        [DataMember(Order = 25)] public bool DetailIsSection; // Detail views: true = section callout
+        [DataMember(Order = 26)] public int DisplayStyle;
+        [DataMember(Order = 27)] public int DetailLevel;
+        [DataMember(Order = 28)] public long ParentViewId;    // callouts / elevations: the plan they were made in
+    }
+
+    [DataContract]
+    public class SiteData
+    {
+        [DataMember(Order = 0)] public double Latitude;
+        [DataMember(Order = 1)] public double Longitude;
+        [DataMember(Order = 2)] public double TimeZone;
+        [DataMember(Order = 3)] public string PlaceName;
+        [DataMember(Order = 4)] public double EastWest;
+        [DataMember(Order = 5)] public double NorthSouth;
+        [DataMember(Order = 6)] public double Elevation;
+        [DataMember(Order = 7)] public double Angle;
+        [DataMember(Order = 8)] public string LocationName;
+    }
+
+    /// <summary>2D content of a view: text, detail curves, filled regions, tags, detail components.</summary>
+    [DataContract]
+    public class AnnoData
+    {
+        [DataMember(Order = 0)] public long Id;
+        [DataMember(Order = 1)] public string UniqueId;
+        [DataMember(Order = 2)] public string Kind;       // Text | Curve | Region | Tag | RoomTag | Detail
+        [DataMember(Order = 3)] public long ViewId;
+        [DataMember(Order = 4)] public string Category;
+        [DataMember(Order = 5)] public string TypeName;
+        [DataMember(Order = 6)] public string FamilyName;
+        [DataMember(Order = 7)] public double[] Point;
+        [DataMember(Order = 8)] public string Text;
+        [DataMember(Order = 9)] public double Width;
+        [DataMember(Order = 10)] public double Rotation;
+        [DataMember(Order = 11)] public string Align;
+        [DataMember(Order = 12)] public CurveData Curve;
+        [DataMember(Order = 13)] public string LineStyle;
+        [DataMember(Order = 14)] public List<List<CurveData>> Loops = new List<List<CurveData>>();
+        [DataMember(Order = 15)] public long TaggedId;
+        [DataMember(Order = 16)] public bool Leader;
+        [DataMember(Order = 17)] public string Orientation;
+        [DataMember(Order = 18)] public double[] LeaderEnd;
+        [DataMember(Order = 19)] public bool FacingFlipped;
+        [DataMember(Order = 20)] public bool HandFlipped;
+        [DataMember(Order = 21)] public List<ParamData> Params = new List<ParamData>();
+        [DataMember(Order = 22)] public string ViewName;
+        [DataMember(Order = 23)] public string Image;
     }
 
     [DataContract]
@@ -279,5 +369,6 @@ namespace RevitBackSave
         [DataMember(Order = 9)] public string LevelName;
         [DataMember(Order = 10)] public double[] Center;
         [DataMember(Order = 11)] public string Image;
+        [DataMember(Order = 12)] public string View;
     }
 }

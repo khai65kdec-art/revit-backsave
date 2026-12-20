@@ -14,7 +14,7 @@ namespace RevitBackSave
     /// Rebuilds the model from a .rbk package. Native elements first; anything that cannot be
     /// rebuilt natively becomes a DirectShape with the original geometry, category and parameters.
     /// </summary>
-    public class Importer
+    public partial class Importer
     {
         readonly Document _doc;
         readonly ZipArchive _zip;
@@ -49,6 +49,7 @@ namespace RevitBackSave
             using (var tg = new TransactionGroup(_doc, "BackSave: import"))
             {
                 tg.Start();
+                Step("Site and true north", ImportSite);
                 Step("Materials", ImportMaterials);
                 Step("Worksets", ImportWorksets);
                 Step("Levels", ImportLevels);
@@ -63,6 +64,7 @@ namespace RevitBackSave
                 Step("Views", ImportViews);
                 Step("Schedules", ImportSchedules);
                 Step("Sheets", ImportSheets);
+                Step("2D content (text, lines, regions, tags)", ImportAnnotations);
                 tg.Assimilate();
             }
         }
@@ -636,43 +638,6 @@ namespace RevitBackSave
 
         // ---- views, schedules, sheets
 
-        void ImportViews()
-        {
-            var names = new HashSet<string>(OfClass<View>().Select(v => v.Name));
-            ViewFamilyType Vft(ViewFamily f) => OfClass<ViewFamilyType>().FirstOrDefault(x => x.ViewFamily == f);
-            foreach (var v in _m.Views)
-            {
-                var existing = OfClass<View>().FirstOrDefault(x => !x.IsTemplate && x.Name == v.Name && x.ViewType.ToString() == v.ViewType);
-                if (existing != null) { _map[v.Id] = existing.Id; continue; }
-                ElementId id = null;
-                Tx("BackSave: view", () =>
-                {
-                    View nv;
-                    if (v.ViewType == "ThreeD") nv = View3D.CreateIsometric(_doc, Vft(ViewFamily.ThreeDimensional).Id);
-                    else
-                    {
-                        var fam = v.ViewType == "CeilingPlan" ? ViewFamily.CeilingPlan : v.ViewType == "EngineeringPlan" ? ViewFamily.StructuralPlan : ViewFamily.FloorPlan;
-                        var level = Mapped(v.LevelId);
-                        if (level == null) throw new Exception("level missing");
-                        nv = ViewPlan.Create(_doc, (Vft(fam) ?? Vft(ViewFamily.FloorPlan)).Id, level);
-                    }
-                    string clean = CleanName(v.Name);
-                    if (names.Contains(clean)) clean += " (BackSave)";
-                    if (!names.Contains(clean)) { nv.Name = clean; names.Add(clean); }
-                    if (v.Scale > 0) nv.Scale = v.Scale;
-                    id = nv.Id;
-                });
-                if (id != null) _map[v.Id] = id; else Report.Log.Add("View '" + v.Name + "' not created: " + _lastError);
-            }
-        }
-
-        static string CleanName(string n)
-        {
-            foreach (var c in "{}[]|;<>?`~:\\") n = n.Replace(c.ToString(), "");
-            n = n.Trim();
-            return n.Length == 0 ? "View" : n;
-        }
-
         void ImportSchedules()
         {
             foreach (var s in _m.Schedules)
@@ -701,6 +666,7 @@ namespace RevitBackSave
             var titleBlocks = new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks).WhereElementIsElementType().OfType<FamilySymbol>().ToList();
             foreach (var s in _m.Sheets)
             {
+                ViewSheet sheetRef = null;
                 Tx("BackSave: sheet", () =>
                 {
                     var tb = titleBlocks.FirstOrDefault(x => x.Family.Name == s.TitleBlockFamily && x.Name == s.TitleBlockType) ?? titleBlocks.FirstOrDefault();
@@ -711,6 +677,7 @@ namespace RevitBackSave
                         sheet = ViewSheet.Create(_doc, tb?.Id ?? ElementId.InvalidElementId);
                         try { sheet.SheetNumber = s.Number; } catch { Report.Log.Add("Sheet number '" + s.Number + "' could not be set"); }
                     }
+                    sheetRef = sheet;
                     sheet.Name = s.Name;
                     foreach (var p in s.Params)
                         if (!p.ReadOnly && !Params.Skip.Contains(p.BuiltIn) && p.BuiltIn != (int)BuiltInParameter.SHEET_NUMBER && p.BuiltIn != (int)BuiltInParameter.SHEET_NAME)
@@ -723,6 +690,7 @@ namespace RevitBackSave
                         else if (Viewport.CanAddViewToSheet(_doc, sheet.Id, vid)) Viewport.Create(_doc, sheet.Id, vid, Geo.X(vp.Center));
                     }
                 });
+                if (sheetRef != null && sheetRef.IsValidObject) _map[s.Id] = sheetRef.Id;
             }
         }
     }

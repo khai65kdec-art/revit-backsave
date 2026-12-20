@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BackSave – Hạ version file Revit</title>
+<title>BackSave – Downgrade Revit files</title>
 <link rel="icon" href="favicon.png">
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --mute:#667085; --line:#e4e7ec; --acc:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; }
@@ -49,25 +49,25 @@
 </head>
 <body>
 <header>
-  <h1><img src="favicon.png" alt="" width="32" height="32" style="vertical-align:-6px;margin-right:8px">BackSave – Hạ version file Revit</h1>
-  <p>Mọi thứ chạy ngay trên máy bạn: trang này không tải file lên đâu cả.</p>
+  <h1><img src="favicon.png" alt="" width="32" height="32" style="vertical-align:-6px;margin-right:8px">BackSave – Downgrade Revit files</h1>
+  <p>Everything runs on your computer: this page never uploads your files.</p>
 </header>
 <nav>
-  <button data-tab="check" class="on">1. Kiểm tra file</button>
-  <button data-tab="guide">2. Hướng dẫn hạ version</button>
-  <button data-tab="package">3. Xem gói .rbk</button>
-  <button data-tab="report">4. Báo cáo kết quả</button>
+  <button data-tab="check" class="on">1. Check a file</button>
+  <button data-tab="guide">2. How to downgrade</button>
+  <button data-tab="package">3. Inspect a .rbk package</button>
+  <button data-tab="report">4. Result report</button>
 </nav>
 <main>
 
 <!-- ============ 1. CHECK ============ -->
 <section id="check" class="on">
   <div class="card">
-    <h2>File Revit này lưu ở bản nào?</h2>
+    <h2>Which Revit version saved this file?</h2>
     <label class="drop" id="rvtDrop">
       <input type="file" id="rvtFile" accept=".rvt,.rfa,.rte,.rft">
-      Kéo thả file <b>.rvt / .rfa / .rte / .rft</b> vào đây, hoặc bấm để chọn.<br>
-      <span class="note">Chỉ đọc phần thông tin đầu file, file 1 GB vẫn đọc trong tích tắc.</span>
+      Drop a <b>.rvt / .rfa / .rte / .rft</b> file here, or click to choose one.<br>
+      <span class="note">Only the file header is read, so even a 1 GB file takes a moment.</span>
     </label>
     <div id="rvtOut"></div>
   </div>
@@ -76,36 +76,38 @@
 <!-- ============ 2. GUIDE ============ -->
 <section id="guide">
   <div class="card">
-    <h2>Chọn version</h2>
+    <h2>Choose versions</h2>
     <div class="row">
-      <label>File đang ở bản <select id="fromVer"></select></label>
-      <label>cần hạ xuống bản <select id="toVer"></select></label>
+      <label>File is saved in <select id="fromVer"></select></label>
+      <label>downgrade to <select id="toVer"></select></label>
     </div>
     <div id="guideOut"></div>
   </div>
   <div class="card">
-    <h2>Dữ liệu nào được giữ</h2>
+    <h2>What is kept</h2>
     <table>
-      <tr><th>Loại</th><th>Cách dựng lại ở bản cũ</th></tr>
-      <tr><td>Level, Grid, Tường (Basic), Sàn, Trần, Phòng</td><td><span class="pill p-native">native</span> dựng lại đúng đối tượng Revit, giữ type, lớp vật liệu, cao độ, offset, thông số</td></tr>
-      <tr><td>Cửa, cửa sổ, nội thất, cột, dầm, thiết bị...</td><td><span class="pill p-native">native</span> nếu family có trong dự án/template hoặc trong thư mục thư viện family của bản cũ, ngược lại <span class="pill p-geometry">geometry</span></td></tr>
-      <tr><td>Mái, cầu thang, lan can, vách kính, family in-place, MEP, đối tượng khác có hình</td><td><span class="pill p-geometry">geometry</span> DirectShape: giữ nguyên hình dạng, vật liệu, category và toàn bộ thông số (thông số built-in thêm tiền tố <code>BS_</code>)</td></tr>
-      <tr><td>Thông số dự án, thông số chia sẻ (shared parameter)</td><td>Giữ, kể cả GUID của shared parameter</td></tr>
-      <tr><td>View mặt bằng, 3D, Sheet, Schedule</td><td>Tạo lại view, sheet (đúng số/tên, title block, vị trí viewport), schedule (đúng các cột)</td></tr>
-      <tr><td>Workset</td><td>Giữ tên workset nếu dự án mới đã bật Worksharing trước khi dựng lại</td></tr>
-      <tr><td>Kích thước, tag, text, chi tiết 2D, nhóm, link</td><td><span class="pill p-failed">không chuyển</span> được thống kê đầy đủ trong báo cáo</td></tr>
+      <tr><th>Content</th><th>How it comes back in the older version</th></tr>
+      <tr><td>Levels, grids, basic walls, floors, ceilings, rooms</td><td><span class="pill p-native">native</span> real Revit elements with their types, layers, heights, offsets and parameters</td></tr>
+      <tr><td>Doors, windows, furniture, columns, beams, equipment...</td><td><span class="pill p-native">native</span> when the family is in the template or in the older version's family library, otherwise <span class="pill p-geometry">geometry</span></td></tr>
+      <tr><td>Roofs, stairs, railings, curtain walls, in-place families, MEP, any other modelled element</td><td><span class="pill p-geometry">geometry</span> DirectShape with the same shape, materials, category and all parameters (built-in ones prefixed <code>BS_</code>)</td></tr>
+      <tr><td>Project and shared parameters</td><td>Kept, including shared parameter GUIDs</td></tr>
+      <tr><td>Views</td><td>Plans, ceiling plans, sections, elevations, callouts, drafting views and 3D/camera views with eye position, perspective, section box, crop region, view range, scale, detail level, visual style, hidden categories, view template (by name) and render settings</td></tr>
+      <tr><td>Sun and location</td><td>Sun settings of each view, latitude/longitude, time zone and true north, so shadows and sun paths match</td></tr>
+      <tr><td>Drawings</td><td>Text notes, detail lines, filled regions, tags, room tags and detail components; sheets with title blocks and viewports; schedules with their fields</td></tr>
+      <tr><td>Worksets</td><td>Kept by name when worksharing is enabled in the new project before rebuilding</td></tr>
+      <tr><td>Dimensions, spot elevations, keynotes, legends, links, groups</td><td><span class="pill p-failed">not transferred</span> each one listed in the PDF report with a picture</td></tr>
     </table>
-    <p class="warn" style="margin-top:14px">Không công cụ nào giữ được 100%: tính năng chỉ có ở bản mới thì bản cũ không có chỗ chứa. BackSave không bỏ âm thầm thứ gì: mọi đối tượng đều nằm trong báo cáo với trạng thái và lý do, xuất được ra CSV.</p>
+    <p class="warn" style="margin-top:14px">No tool can keep 100%: features that exist only in the newer version have no place in the older one. BackSave never drops anything silently: every element is in the report with its status and reason, and can be exported to CSV.</p>
   </div>
 </section>
 
 <!-- ============ 3. PACKAGE ============ -->
 <section id="package">
   <div class="card">
-    <h2>Xem nội dung gói .rbk</h2>
+    <h2>Inspect a .rbk package</h2>
     <label class="drop" id="rbkDrop">
       <input type="file" id="rbkFile" accept=".rbk,.zip">
-      Kéo thả file <b>.rbk</b> (tạo bởi nút "1. Xuất gói") vào đây.
+      Drop a <b>.rbk</b> file (made by the "1. Export" button) here.
     </label>
     <div id="rbkOut"></div>
   </div>
@@ -114,10 +116,10 @@
 <!-- ============ 4. REPORT ============ -->
 <section id="report">
   <div class="card">
-    <h2>Báo cáo sau khi dựng lại</h2>
+    <h2>Report after rebuilding</h2>
     <label class="drop" id="repDrop">
       <input type="file" id="repFile" accept=".json">
-      Kéo thả file <b>*_report.json</b> (nằm cạnh file .rvt kết quả) vào đây. Bản có ảnh minh họa là file <b>*_report.pdf</b> cùng chỗ.
+      Drop the <b>*_report.json</b> file (next to the rebuilt .rvt) here. The version with pictures is the <b>*_report.pdf</b> in the same folder.
     </label>
     <div id="repOut"></div>
   </div>
@@ -152,7 +154,7 @@ async function readRange(file, off, len) { return new DataView(await file.slice(
 
 async function readCfbStream(file, wanted) {
   const h = await readRange(file, 0, 512);
-  if (h.getUint32(0, true) !== 0xE011CFD0 || h.getUint32(4, true) !== 0xE11AB1A1) throw new Error("Không phải file Revit (thiếu chữ ký OLE).");
+  if (h.getUint32(0, true) !== 0xE011CFD0 || h.getUint32(4, true) !== 0xE11AB1A1) throw new Error("Not a Revit file (no OLE signature).");
   const secSize = 1 << h.getUint16(30, true), miniSize = 1 << h.getUint16(32, true);
   const nFat = h.getUint32(44, true), dirStart = h.getUint32(48, true), miniCutoff = h.getUint32(56, true);
   const miniFatStart = h.getUint32(60, true), nMiniFat = h.getUint32(64, true);
@@ -232,26 +234,26 @@ function parseBasicFileInfo(bytes) {
 
 wireDrop("#rvtDrop", "#rvtFile", async f => {
   const out = $("#rvtOut");
-  out.innerHTML = '<p class="note">Đang đọc…</p>';
+  out.innerHTML = '<p class="note">Reading…</p>';
   try {
     const bytes = await readCfbStream(f, "BasicFileInfo");
-    if (!bytes) throw new Error("Không tìm thấy BasicFileInfo trong file.");
+    if (!bytes) throw new Error("BasicFileInfo not found in this file.");
     const i = parseBasicFileInfo(bytes);
     const v = i.version ? +i.version : null;
     let advice = "";
     if (v) {
       advice = v <= 2022
-        ? `<p>File đã ở bản ${v}: mở trực tiếp bằng Revit ${v} trở lên, không cần hạ.</p>`
-        : `<p><a class="btn" href="#" id="goGuide">Hạ file này xuống bản cũ hơn →</a></p>`;
+        ? `<p>Saved in ${v}: it opens in Revit ${v} and later, no downgrade needed.</p>`
+        : `<p><a class="btn" href="#" id="goGuide">Downgrade this file →</a></p>`;
     }
     out.innerHTML = `
       <div class="kv">
-        <div>Tên file</div><div>${esc(f.name)} <span class="note">(${(f.size / 1048576).toFixed(1)} MB)</span></div>
-        <div>Lưu bằng Revit</div><div class="big">${v ? esc(v) : "Không xác định"}</div>
+        <div>File</div><div>${esc(f.name)} <span class="note">(${(f.size / 1048576).toFixed(1)} MB)</span></div>
+        <div>Saved with Revit</div><div class="big">${v ? esc(v) : "Unknown"}</div>
         <div>Build</div><div>${esc(i.build || "–")}</div>
         <div>Worksharing</div><div>${esc(i.worksharing || "–")}</div>
         <div>Central model</div><div>${esc(i.central || "–")}</div>
-        <div>Người lưu</div><div>${esc(i.username || "–")}</div>
+        <div>Saved by</div><div>${esc(i.username || "–")}</div>
       </div>${advice}`;
     const g = $("#goGuide");
     if (g) g.addEventListener("click", e => { e.preventDefault(); $("#fromVer").value = v; $("#toVer").value = Math.max(2022, v - 1); renderGuide(); showTab("guide"); });
@@ -267,22 +269,22 @@ $("#fromVer").addEventListener("change", renderGuide); $("#toVer").addEventListe
 
 function renderGuide() {
   const from = +$("#fromVer").value, to = +$("#toVer").value, out = $("#guideOut");
-  if (to >= from) { out.innerHTML = `<p class="err">Bản đích phải cũ hơn bản gốc.</p>`; return; }
+  if (to >= from) { out.innerHTML = `<p class="err">The target must be older than the source.</p>`; return; }
   const zip = v => `addin/RevitBackSave_${v}.zip`;
   out.innerHTML = `
   <ol class="steps">
-    <li><b>Cài add-in</b> cho cả hai bản:
+    <li><b>Install the add-in</b> for both versions:
       <a class="btn ghost" href="${zip(from)}" download>Add-in cho Revit ${from}</a>
       <a class="btn ghost" href="${zip(to)}" download>Add-in cho Revit ${to}</a><br>
-      <span class="note">Giải nén vào <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> và <code>...\\Addins\\${to}\\</code>
-      (thư mục sẽ có <code>RevitBackSave.addin</code> và thư mục con <code>RevitBackSave</code>). Khởi động lại Revit, chọn "Always Load".</span></li>
-    <li><b>Trong Revit ${from}</b>: mở file gốc, vào tab <b>BackSave</b> → <b>1. Xuất gói (bản mới)</b>, lưu file <code>.rbk</code>.
-      <span class="note">Nếu là file central: mở với "Detach from Central".</span></li>
-    <li><b>Trong Revit ${to}</b>: File → New → Project, chọn <b>template công ty</b> (nên có sẵn family cửa/cửa sổ/nội thất).
-      Nếu muốn giữ workset: bật Collaborate → Worksharing trước.</li>
-    <li>Tab <b>BackSave</b> → <b>2. Dựng lại (bản cũ)</b>, chọn file <code>.rbk</code>.
-      Khi được hỏi, chọn thư mục thư viện family <b>bản ${to}</b> (ví dụ <code>C:\\ProgramData\\Autodesk\\RVT ${to}\\Libraries</code>) để dựng lại family dạng thật.</li>
-    <li>Đợi xong, bấm <b>Save As</b> lưu <code>.rvt</code>. Mở tab "4. Báo cáo kết quả" ở trang này với file <code>*_report.json</code> để kiểm tra từng đối tượng.</li>
+      <span class="note">Unzip into <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> and <code>...\\Addins\\${to}\\</code>
+      (you get <code>RevitBackSave.addin</code> and a <code>RevitBackSave</code> folder). Restart Revit and choose "Always Load".</span></li>
+    <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackSave</b> tab → <b>1. Export</b>, save the <code>.rbk</code> file.
+      <span class="note">For a central model, open it with "Detach from Central".</span></li>
+    <li><b>In Revit ${to}</b>: File → New → Project with your <b>company template</b> (ideally with your door/window/furniture families).
+      To keep worksets, turn on Collaborate → Worksharing first.</li>
+    <li><b>BackSave</b> tab → <b>2. Rebuild</b>, choose the <code>.rbk</code> file.
+      When asked, choose the <b>Revit ${to}</b> family library folder (for example <code>C:\\ProgramData\\Autodesk\\RVT ${to}\\Libraries</code>) so families come back as real families.</li>
+    <li>When it finishes, <b>Save As</b> a <code>.rvt</code>. Read <code>*_report.pdf</code>, or open <code>*_report.json</code> in tab "4. Result report" to filter and export CSV.</li>
   </ol>`;
 }
 renderGuide();
@@ -295,7 +297,7 @@ async function zipEntry(file, wantedName) {
   const tail = await readRange(file, file.size - tailLen, tailLen);
   let eocd = -1;
   for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error("File .rbk bị hỏng (không đọc được zip).");
+  if (eocd < 0) throw new Error("The .rbk file is damaged (cannot read the zip).");
   const cdSize = tail.getUint32(eocd + 12, true), cdOff = tail.getUint32(eocd + 16, true), count = tail.getUint16(eocd + 10, true);
   const cd = await readRange(file, cdOff, cdSize);
   let p = 0, found = null, geomCount = 0;
@@ -308,7 +310,7 @@ async function zipEntry(file, wantedName) {
     if (name === wantedName) found = { method, csize, local };
     p += 46 + nameLen + extra + comment;
   }
-  if (!found) throw new Error("Không có " + wantedName + " trong gói.");
+  if (!found) throw new Error(wantedName + " is missing from the package.");
   const lh = await readRange(file, found.local, 30);
   const dataOff = found.local + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
   const blob = file.slice(dataOff, dataOff + found.csize);
@@ -318,7 +320,7 @@ async function zipEntry(file, wantedName) {
 
 wireDrop("#rbkDrop", "#rbkFile", async f => {
   const out = $("#rbkOut");
-  out.innerHTML = '<p class="note">Đang đọc…</p>';
+  out.innerHTML = '<p class="note">Reading…</p>';
   try {
     const { text, geomCount } = await zipEntry(f, "model.json");
     const m = JSON.parse(text.replace(/^\uFEFF/, ""));
@@ -326,22 +328,22 @@ wireDrop("#rbkDrop", "#rbkFile", async f => {
     const native = (a) => (a || []).filter(x => x.NativeOk).length;
     const rows = [
       ["Level", n(m.Levels), "native"], ["Grid", n(m.Grids), "native"],
-      ["Tường", n(m.Walls), `${native(m.Walls)} native, còn lại geometry`],
-      ["Sàn / trần", n(m.Slabs), `${native(m.Slabs)} native, còn lại geometry`],
-      ["Family instance", n(m.Instances), `${native(m.Instances)} có thể native (nếu có family ở bản cũ)`],
-      ["Phòng", n(m.Rooms), "native"], ["Đối tượng khác", n(m.Others), "geometry"],
+      ["Walls", n(m.Walls), `${native(m.Walls)} native, the rest as geometry`],
+      ["Floors / ceilings", n(m.Slabs), `${native(m.Slabs)} native, the rest as geometry`],
+      ["Family instance", n(m.Instances), `${native(m.Instances)} can be native (if the family exists in the older version)`],
+      ["Rooms", n(m.Rooms), "native"], ["Other elements", n(m.Others), "geometry"], ["2D items", n(m.Annotations), "native"],
       ["View", n(m.Views), ""], ["Sheet", n(m.Sheets), ""], ["Schedule", n(m.Schedules), ""],
-      ["Vật liệu", n(m.Materials), ""], ["Type tường/sàn/trần", n(m.HostTypes), ""],
+      ["Materials", n(m.Materials), ""], ["Wall/floor/ceiling types", n(m.HostTypes), ""],
     ];
     out.innerHTML = `
       <div class="kv">
-        <div>File gốc</div><div>${esc(m.SourceFile)}</div>
-        <div>Xuất từ Revit</div><div class="big">${esc(m.SourceRevitVersion)}</div>
-        <div>Thời điểm</div><div>${esc(m.ExportedAt)}</div>
-        <div>Đối tượng có hình</div><div>${geomCount}</div>
+        <div>Source file</div><div>${esc(m.SourceFile)}</div>
+        <div>Exported from Revit</div><div class="big">${esc(m.SourceRevitVersion)}</div>
+        <div>Exported at</div><div>${esc(m.ExportedAt)}</div>
+        <div>Elements with geometry</div><div>${geomCount}</div>
       </div>
-      <h3>Nội dung</h3>
-      <table><tr><th>Loại</th><th>Số lượng</th><th>Dựng lại</th></tr>
+      <h3>Contents</h3>
+      <table><tr><th>Content</th><th>Count</th><th>Rebuilt as</th></tr>
       ${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="note">${esc(r[2])}</td></tr>`).join("")}</table>
       ${notMigratedTable(m.NotMigrated)}`;
   } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -349,8 +351,8 @@ wireDrop("#rbkDrop", "#rbkFile", async f => {
 
 function notMigratedTable(list) {
   if (!list || !list.length) return "";
-  return `<h3>Không chuyển được (đối tượng 2D, link, nhóm…)</h3>
-    <table><tr><th>Loại</th><th>Số lượng</th></tr>
+  return `<h3>Not transferred (2D items, links, groups…)</h3>
+    <table><tr><th>Category</th><th>Count</th></tr>
     ${list.map(c => `<tr><td>${esc(c.Category)}</td><td>${c.Count}</td></tr>`).join("")}</table>`;
 }
 
@@ -365,30 +367,30 @@ wireDrop("#repDrop", "#repFile", async f => {
     const cats = [...new Set(report.Items.map(i => i.Category))].sort();
     out.innerHTML = `
       <div class="kv">
-        <div>File gốc</div><div>${esc(report.SourceFile)}</div>
+        <div>Source file</div><div>${esc(report.SourceFile)}</div>
         <div>Revit</div><div>${esc(report.SourceRevitVersion)} → <b>${esc(report.TargetRevitVersion)}</b></div>
       </div>
       <div class="stats" style="margin:16px 0">
-        <div class="stat"><b style="color:var(--ok)">${report.Native}</b><span>Dựng lại dạng gốc</span></div>
-        <div class="stat"><b style="color:var(--warn)">${report.Geometry}</b><span>Giữ dạng hình khối</span></div>
-        <div class="stat"><b>${report.Skipped}</b><span>Bỏ qua (family cha tự tạo)</span></div>
-        <div class="stat"><b style="color:var(--bad)">${report.Failed}</b><span>Không dựng được</span></div>
-        <div class="stat"><b>${report.ParamsSet}</b><span>Thông số đã ghi (lỗi ${report.ParamsFailed})</span></div>
+        <div class="stat"><b style="color:var(--ok)">${report.Native}</b><span>Rebuilt natively</span></div>
+        <div class="stat"><b style="color:var(--warn)">${report.Geometry}</b><span>Kept as shapes</span></div>
+        <div class="stat"><b>${report.Skipped}</b><span>Skipped</span></div>
+        <div class="stat"><b style="color:var(--bad)">${report.Failed}</b><span>Not rebuilt</span></div>
+        <div class="stat"><b>${report.ParamsSet}</b><span>Parameter values written (failed ${report.ParamsFailed})</span></div>
       </div>
       <div class="row" style="margin-bottom:10px">
-        <select id="fStatus"><option value="">Mọi trạng thái</option><option>native</option><option>geometry</option><option>skipped</option><option>failed</option></select>
-        <select id="fCat"><option value="">Mọi category</option>${cats.map(c => `<option>${esc(c)}</option>`).join("")}</select>
-        <input type="search" id="fText" placeholder="Tìm tên, ID, ghi chú…">
-        <button class="btn" id="csvBtn">Tải CSV</button>
+        <select id="fStatus"><option value="">All statuses</option><option>native</option><option>geometry</option><option>skipped</option><option>failed</option></select>
+        <select id="fCat"><option value="">All categories</option>${cats.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+        <input type="search" id="fText" placeholder="Search name, ID, note…">
+        <button class="btn" id="csvBtn">Download CSV</button>
         <span class="note" id="fCount"></span>
       </div>
-      <div class="scroll"><table><thead><tr><th>ID gốc</th><th>Category</th><th>Family / Type</th><th>Level</th><th>Vị trí (mm)</th><th>Trạng thái</th><th>ID mới</th><th>Ghi chú</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Old ID</th><th>Category</th><th>Family / Type</th><th>Level</th><th>Location (mm)</th><th>Status</th><th>New ID</th><th>Note</th></tr></thead><tbody id="rows"></tbody></table></div>
       ${report.Lost && report.Lost.length ? lostTable(report.Lost) : notMigratedTable(report.NotMigrated)}
-      <details style="margin-top:14px"><summary>Nhật ký</summary><pre class="note">${esc((report.Log || []).join("\n"))}</pre></details>`;
+      <details style="margin-top:14px"><summary>Log</summary><pre class="note">${esc((report.Log || []).join("\n"))}</pre></details>`;
     ["#fStatus", "#fCat", "#fText"].forEach(s => $(s).addEventListener("input", renderRows));
     $("#csvBtn").addEventListener("click", downloadCsv);
     renderRows();
-  } catch (e) { out.innerHTML = `<p class="err">Không đọc được báo cáo: ${esc(e.message)}</p>`; }
+  } catch (e) { out.innerHTML = `<p class="err">Cannot read the report: ${esc(e.message)}</p>`; }
 });
 
 function filtered() {
@@ -401,7 +403,7 @@ function renderRows() {
   const list = filtered(), shown = list.slice(0, 2000);
   $("#rows").innerHTML = shown.map(i => `<tr><td>${i.SourceId}</td><td>${esc(i.Category)}</td><td>${esc(famType(i))}</td><td>${esc(i.LevelName)}</td><td class="note">${xyz(i.Center)}</td>
     <td><span class="pill p-${esc(i.Status)}">${esc(i.Status)}</span></td><td>${i.NewId >= 0 ? i.NewId : ""}</td><td class="note">${esc(i.Note)}</td></tr>`).join("");
-  $("#fCount").textContent = `${list.length} dòng` + (list.length > shown.length ? ` (hiện ${shown.length}, CSV có đủ)` : "");
+  $("#fCount").textContent = `${list.length} rows` + (list.length > shown.length ? ` (showing ${shown.length}, the CSV has all)` : "");
 }
 
 function famType(i) { return [i.Family, i.Type].filter(Boolean).join(" : ") || i.Name || ""; }
@@ -410,8 +412,8 @@ function xyz(c) { return c ? c.map(v => Math.round(v * 304.8)).join(", ") : ""; 
 function lostTable(list) {
   if (!list || !list.length) return "";
   const shown = list.slice(0, 2000);
-  return `<h3>Không chuyển được: ${list.length} mục</h3><p class="note">Ảnh minh họa của từng mục có trong file báo cáo PDF.</p>
-    <div class="scroll"><table><thead><tr><th>ID</th><th>Category</th><th>Family / Type</th><th>View</th><th>Level</th><th>Vị trí (mm)</th><th>Lý do</th></tr></thead><tbody>
+  return `<h3>Not transferred: ${list.length} items</h3><p class="note">Pictures of each item are in the PDF report.</p>
+    <div class="scroll"><table><thead><tr><th>ID</th><th>Category</th><th>Family / Type</th><th>View</th><th>Level</th><th>Location (mm)</th><th>Reason</th></tr></thead><tbody>
     ${shown.map(l => `<tr><td>${l.Id}</td><td>${esc(l.Category)}</td><td>${esc(famType(l))}</td><td>${esc(l.View)}</td><td>${esc(l.LevelName)}</td><td class="note">${xyz(l.Center)}</td><td class="note">${esc(l.Reason)}</td></tr>`).join("")}
     </tbody></table></div>`;
 }

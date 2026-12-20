@@ -65,44 +65,77 @@ namespace RevitBackSave
                             .Concat(_m.Instances.Where(x => x.NativeOk))
                             .Where(d => d.Center != null && d.Size != null)
                             .ToList();
-                        ElementId previous = null;
+                        // Everything in the view is greyed and see-through; only the subject is solid red.
+                        Tx(() =>
+                        {
+                            var ghost = Ghost();
+                            foreach (Category c in _doc.Settings.Categories)
+                            {
+                                if (c.CategoryType != CategoryType.Model) continue;
+                                try { view.SetCategoryOverrides(c.Id, ghost); } catch { }
+                            }
+                        });
                         foreach (var d in candidates)
                         {
                             if (shots >= _max || clock.Elapsed > Budget) break;
                             var id = Ids.To(d.Id);
                             if (_doc.GetElement(id) == null) continue;
-                            bool ok = Tx(() =>
+                            byte[] png = null;
+                            Scoped(() =>
                             {
-                                if (previous != null) view.SetElementOverrides(previous, new OverrideGraphicSettings());
-                                double r = Math.Max(1.5, Math.Max(d.Size[0], Math.Max(d.Size[1], d.Size[2])) * 0.6);
-                                var c = Geo.X(d.Center);
-                                view.SetSectionBox(new BoundingBoxXYZ { Min = c - new XYZ(r, r, r), Max = c + new XYZ(r, r, r) });
-                                view.SetElementOverrides(id, ogs);
+                                bool ok = Tx(() =>
+                                {
+                                    double r = Math.Max(4.0, Math.Max(d.Size[0], Math.Max(d.Size[1], d.Size[2])) * 1.2);
+                                    var c = Geo.X(d.Center);
+                                    view.SetSectionBox(new BoundingBoxXYZ { Min = c - new XYZ(r, r, r), Max = c + new XYZ(r, r, r) });
+                                    view.SetElementOverrides(id, ogs);
+                                });
+                                if (ok) png = Export(view.Id, "e" + d.Id, 420);
                             });
-                            previous = id;
-                            if (!ok) continue;
-                            var png = Export(view.Id, "e" + d.Id, 360);
                             if (png == null) continue;
                             d.Image = "images/" + d.Id + ".png";
                             _out[d.Image] = png;
                             shots++;
                         }
 
-                        // 2) views that contain items which cannot be transferred
-                        var byView = _m.Lost.GroupBy(l => _lostViews.TryGetValue(l.Id, out var v) ? v : -1).Where(g => g.Key > 0);
+                        // 2) 2D items: the view that holds them, cropped around the item, item in red, rest halftone.
                         int viewShots = 0;
-                        foreach (var g in byView)
+                        var twoD = _m.Lost.Where(l => _lostViews.TryGetValue(l.Id, out var lv) && lv > 0)
+                            .Select(l => (l.Id, _lostViews[l.Id], (Action<string>)(k => l.Image = k)))
+                            .Concat(_m.Annotations.Where(x => x.Kind == "Tag" || x.Kind == "Detail" || x.Kind == "RoomTag")
+                                .Select(x => (x.Id, x.ViewId, (Action<string>)(k => x.Image = k))))
+                            .ToList();
+                        foreach (var (itemId, viewId, setImage) in twoD)
                         {
-                            if (viewShots >= 40 || clock.Elapsed > Budget) break;
-                            if (!(_doc.GetElement(Ids.To(g.Key)) is View v) || !v.CanBePrinted || v.IsTemplate) continue;
-                            var png = Export(v.Id, "v" + g.Key, 900);
+                            if (viewShots >= 150 || clock.Elapsed > Budget) break;
+                            var v = _doc.GetElement(Ids.To(viewId)) as View;
+                            var el = _doc.GetElement(Ids.To(itemId));
+                            if (v == null || el == null || v.IsTemplate || !v.CanBePrinted) continue;
+                            byte[] png = null;
+                            Scoped(() =>
+                            {
+                                Tx(() =>
+                                {
+                                    var half = new OverrideGraphicSettings();
+                                    half.SetHalftone(true);
+                                    foreach (Category c in _doc.Settings.Categories)
+                                        try { v.SetCategoryOverrides(c.Id, half); } catch { }
+                                    var red = new OverrideGraphicSettings();
+                                    red.SetHalftone(false);
+                                    red.SetProjectionLineColor(new Color(230, 30, 30));
+                                    red.SetProjectionLineWeight(8);
+                                    v.SetElementOverrides(el.Id, red);
+                                });
+                                Tx(() => CropAround(v, el));
+                                png = Export(v.Id, "a" + itemId, 700);
+                            });
                             if (png == null) continue;
-                            string key = "images/view_" + g.Key + ".png";
+                            string key = "images/a" + itemId + ".png";
                             _out[key] = png;
-                            foreach (var item in g) item.Image = key;
+                            setImage(key);
                             viewShots++;
                         }
-                        _log($"pictures: {shots} elements, {viewShots} views, {clock.Elapsed.TotalSeconds:0}s");
+                        _log($"pictures: {shots} elements, {viewShots} 2D items, {clock.Elapsed.TotalSeconds:0}s");
                     }
                     finally { tg.RollBack(); }
                 }
@@ -111,14 +144,67 @@ namespace RevitBackSave
             finally { try { Directory.Delete(_tmp, true); } catch { } }
         }
 
+        void Scoped(Action a)
+        {
+            using (var g = new TransactionGroup(_doc, "BackSave: one picture"))
+            {
+                g.Start();
+                try { a(); } finally { g.RollBack(); }
+            }
+        }
+
+        OverrideGraphicSettings Ghost()
+        {
+            var grey = new Color(200, 200, 200);
+            var o = new OverrideGraphicSettings();
+            o.SetHalftone(true);
+            o.SetSurfaceTransparency(70);
+            o.SetProjectionLineColor(grey);
+            o.SetCutLineColor(grey);
+            var solid = SolidFill();
+            if (solid != null)
+            {
+                o.SetSurfaceForegroundPatternId(solid.Id);
+                o.SetSurfaceForegroundPatternColor(grey);
+                o.SetCutForegroundPatternId(solid.Id);
+                o.SetCutForegroundPatternColor(grey);
+            }
+            return o;
+        }
+
+        FillPatternElement SolidFill() => new FilteredElementCollector(_doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
+            .FirstOrDefault(f => f.GetFillPattern().IsSolidFill);
+
+        void CropAround(View v, Element el)
+        {
+            var bb = el.get_BoundingBox(v);
+            if (bb == null) return;
+            BoundingBoxXYZ crop;
+            try { crop = v.CropBox; } catch { return; }
+            if (crop == null) return;
+            var inv = crop.Transform.Inverse;
+            var a = inv.OfPoint(bb.Min); var b = inv.OfPoint(bb.Max);
+            double margin = Math.Max(Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y)) * 1.5, v.Scale * 0.08); // about 25 mm on paper
+            var nb = new BoundingBoxXYZ
+            {
+                Transform = crop.Transform,
+                Min = new XYZ(Math.Min(a.X, b.X) - margin, Math.Min(a.Y, b.Y) - margin, crop.Min.Z),
+                Max = new XYZ(Math.Max(a.X, b.X) + margin, Math.Max(a.Y, b.Y) + margin, crop.Max.Z),
+            };
+            v.CropBoxActive = true;
+            v.CropBox = nb;
+            v.CropBoxVisible = false;
+        }
+
         OverrideGraphicSettings Highlight()
         {
             var red = new Color(230, 30, 30);
             var o = new OverrideGraphicSettings();
+            o.SetHalftone(false);
+            o.SetSurfaceTransparency(0);
             o.SetProjectionLineColor(red);
             o.SetProjectionLineWeight(6);
-            var solid = new FilteredElementCollector(_doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
-                .FirstOrDefault(f => f.GetFillPattern().IsSolidFill);
+            var solid = SolidFill();
             if (solid != null)
             {
                 o.SetSurfaceForegroundPatternId(solid.Id);
