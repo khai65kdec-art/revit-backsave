@@ -162,12 +162,15 @@ namespace RevitBackVer
             }
         }
 
+        readonly Dictionary<long, double[]> _holes = new Dictionary<long, double[]>();
+
         void ExportWalls()
         {
             var openings = All<Opening>().Where(o => o.Host is Wall && o.IsRectBoundary)
                 .ToLookup(o => Ids.Of(o.Host.Id), o => (Id: Ids.Of(o.Id), Rect: Geo.P(o.BoundaryRect[0]).Concat(Geo.P(o.BoundaryRect[1])).ToArray()));
             var outlines = new WallProfiles(_doc, Log);
             var profiles = outlines.Read(All<Wall>().ToList(), openings.SelectMany(g => g.Select(o => Ids.To(o.Id))));
+            foreach (var h in outlines.Holes) _holes[h.Key] = h.Value;
             foreach (var w in All<Wall>())
             {
                 var wt = w.WallType;
@@ -193,6 +196,7 @@ namespace RevitBackVer
                     d.Volume = Geo.Volume(w);
                     d.Facing = Geo.P(w.Orientation);
                     if (profiles.TryGetValue(d.Id, out var profile)) d.Profile = profile;
+                    d.Sketch = WallProfiles.Sketch(w);
                     if (outlines.GrossVolumes.TryGetValue(d.Id, out var gross)) d.GrossVolume = gross;
                 }
                 if (d.NativeOk)
@@ -296,6 +300,7 @@ namespace RevitBackVer
                 else if (fi.Location is LocationCurve lc) d.Curve = Geo.Curve(lc.Curve);
                 d.NativeOk = !d.InPlace && !GeometryOnlyInstanceCats.Contains(bic) && (d.Point != null || d.Curve != null);
                 if (d.NativeOk) d.Volume = Geo.Volume(fi);
+                if (_holes.TryGetValue(d.Id, out var hole)) d.Hole = hole;
                 SaveGeometry(fi, d);
                 _m.Instances.Add(d);
             }

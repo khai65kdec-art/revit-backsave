@@ -335,7 +335,7 @@ namespace RevitBackVer
                 var id = NativeOrGeometry(w, w.NativeOk && typeId != null, () => BestWall(w, typeId), w.Note);
                 if (w.Openings == null || !(id != null && _doc.GetElement(id) is Wall host)) continue;
                 foreach (var o in w.Openings)
-                    if (!Tx("BackVer: wall opening", () => _doc.Create.NewOpening(host, new XYZ(o[0], o[1], o[2]), new XYZ(o[3], o[4], o[5]))))
+                    if (!Cut(host, o))
                         Report.Log.Add("Wall " + w.Id + ": opening not rebuilt (" + _lastError + ")");
             }
         }
@@ -347,13 +347,14 @@ namespace RevitBackVer
         Element BestWall(WallData w, ElementId typeId)
         {
             var ways = new List<(string Name, Func<Wall> Build)>();
-            if (w.Profile != null) ways.Add(("outline", () => WallFromProfile(w, typeId)));
+            if (w.Sketch != null) ways.Add(("sketch", () => WallFromProfile(w, w.Sketch, typeId)));
+            if (w.Profile != null) ways.Add(("outline", () => WallFromProfile(w, w.Profile, typeId)));
             ways.Add(("plain", () => PlainWall(w, typeId)));
 
             int best = -1;
             double bestError = double.MaxValue;
             string failure = null;
-            for (int i = 0; i < ways.Count && ways.Count > 1; i++)
+            for (int i = 0; i < ways.Count; i++)
                 using (var st = new SubTransaction(_doc))
                 {
                     st.Start();
@@ -368,9 +369,12 @@ namespace RevitBackVer
                     catch (Exception ex) { failure = ways[i].Name + ": " + ex.Message.Split('\n')[0].Trim(); }
                     if (st.GetStatus() == TransactionStatus.Started) st.RollBack();
                 }
-            if (ways.Count == 1) best = 0;
             if (best < 0) throw new Exception(failure);
             if (failure != null) Report.Log.Add("Wall " + w.Id + ": " + failure);
+            // Walls built later still change the ends of this one, which matters for a short wall.
+            double joins = w.GrossVolume > 1e-6 && w.Size != null ? _doc.GetElement(typeId) is WallType wt ? wt.Width * wt.Width * w.Size[2] / w.GrossVolume : 0 : 0;
+            if (w.HasGeometry && bestError > 0.1 + joins)
+                throw new Exception($"no native wall came closer than {bestError * 100:0} % to the original, so its exact shape was kept");
             if (ways.Count > 1) Report.Log.Add($"Wall {w.Id}: no exact rebuild, kept '{ways[best].Name}' (off by {bestError * 100:0.#} %)");
             return Built(w, ways[best].Build(), ways[best].Name);
         }
@@ -378,7 +382,7 @@ namespace RevitBackVer
         static Wall Built(WallData w, Wall wall, string way)
         {
             // An outline already fixes position and height; writing these afterwards would move or stretch the wall.
-            if (way == "outline") w.Params.RemoveAll(p => ProfileDriven.Contains(p.BuiltIn));
+            if (way != "plain") w.Params.RemoveAll(p => ProfileDriven.Contains(p.BuiltIn));
             return wall;
         }
 
@@ -393,11 +397,12 @@ namespace RevitBackVer
             return error;
         }
 
-        Wall WallFromProfile(WallData w, ElementId typeId)
+        Wall WallFromProfile(WallData w, List<CurveData> profile, ElementId typeId)
         {
-            var edges = w.Profile.Select(Geo.Curve).ToList();
+            var edges = profile.Select(Geo.Curve).ToList();
             double bottom = edges.Min(c => Math.Min(c.GetEndPoint(0).Z, c.GetEndPoint(1).Z));
-            var wall = Wall.Create(_doc, edges, typeId, LevelFor(w.LevelId, bottom).Id, w.Structural);
+            // Created as non-structural: Revit builds a structural profile wall downwards from the level, 20 ft deep.
+            var wall = Wall.Create(_doc, edges, typeId, LevelFor(w.LevelId, bottom).Id, false);
             wall.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
             _doc.Regenerate();
             if (w.Facing != null && wall.Orientation.DotProduct(Geo.X(w.Facing)) < 0) { wall.Flip(); _doc.Regenerate(); }
@@ -410,6 +415,7 @@ namespace RevitBackVer
             var offset = wall.get_Parameter(BuiltInParameter.WALL_BASE_OFFSET);
             double lift = bottom - wall.get_BoundingBox(null).Min.Z;
             if (Math.Abs(lift) > 1e-6) offset.Set(offset.AsDouble() + lift);
+            if (w.Structural) wall.get_Parameter(BuiltInParameter.WALL_STRUCTURAL_SIGNIFICANT)?.Set(1);
             return wall;
         }
 
@@ -603,9 +609,34 @@ namespace RevitBackVer
             return fi;
         }
 
+        /// <summary>
+        /// Cuts a rectangle in a wall and checks that the wall got smaller. A hole that starts at the foot of the wall
+        /// (a door) is retried with its lower edge just below and just above the foot.
+        /// </summary>
+        bool Cut(Wall wall, double[] r)
+        {
+            foreach (var dz in new[] { 0, -0.1, 0.005 })
+            {
+                bool done = Tx("BackVer: opening", () =>
+                {
+                    double before = Geo.Volume(wall);
+                    _doc.Create.NewOpening(wall, new XYZ(r[0], r[1], r[2] + dz), new XYZ(r[3], r[4], r[5]));
+                    _doc.Regenerate();
+                    if (Geo.Volume(wall) >= before - 1e-6) throw new Exception("the opening did not cut the wall");
+                });
+                if (done) return true;
+            }
+            return false;
+        }
+
         void CutOpening(InstanceData d, ElementId directShapeId)
         {
             var wall = _doc.GetElement(Mapped(d.HostId) ?? ElementId.InvalidElementId) as Wall;
+            if (wall != null && d.Hole != null)
+            {
+                if (!Cut(wall, d.Hole)) Report.Log.Add("Wall " + d.HostId + ": hole for " + d.Category + " " + d.Id + " not cut (" + _lastError + ")");
+                return;
+            }
             var bb = _doc.GetElement(directShapeId)?.get_BoundingBox(null);
             if (wall == null || bb == null || !((wall.Location as LocationCurve)?.Curve is Line line)) return;
             var dir = line.Direction;
@@ -618,7 +649,7 @@ namespace RevitBackVer
                     tMin = Math.Min(tMin, t); tMax = Math.Max(tMax, t);
                 }
             var p1 = start + dir * tMin; var p2 = start + dir * tMax;
-            if (!Tx("BackVer: opening", () => _doc.Create.NewOpening(wall, new XYZ(p1.X, p1.Y, bb.Min.Z), new XYZ(p2.X, p2.Y, bb.Max.Z))))
+            if (!Cut(wall, new[] { p1.X, p1.Y, bb.Min.Z, p2.X, p2.Y, bb.Max.Z }))
                 Report.Log.Add("Wall " + d.HostId + ": hole for " + d.Category + " " + d.Id + " not cut (" + _lastError + ")");
         }
 
