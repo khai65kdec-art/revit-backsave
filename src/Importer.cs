@@ -405,6 +405,11 @@ namespace RevitBackVer
             var gap = Geo.Curve(w.Curve).GetEndPoint(0) - ((LocationCurve)wall.Location).Curve.GetEndPoint(0);
             var side = wall.Orientation * gap.DotProduct(wall.Orientation);
             if (side.GetLength() > 1e-6) ElementTransformUtils.MoveElement(_doc, wall.Id, side);
+            // Revit puts the lowest point of the profile on the level, whatever its height: lift it with the base offset.
+            _doc.Regenerate();
+            var offset = wall.get_Parameter(BuiltInParameter.WALL_BASE_OFFSET);
+            double lift = bottom - wall.get_BoundingBox(null).Min.Z;
+            if (Math.Abs(lift) > 1e-6) offset.Set(offset.AsDouble() + lift);
             return wall;
         }
 

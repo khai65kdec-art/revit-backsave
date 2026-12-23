@@ -99,21 +99,24 @@ namespace RevitBackVer
             var loops = face.GetEdgesAsCurveLoops();
             foreach (var loop in loops)
             {
-                var pts = new List<XYZ>();
+                // Each entry is where an edge starts, plus its middle point when it is an arc. An edge ends where the
+                // next one starts, so the loop stays closed after points have been moved or dropped.
+                var edges = new List<(XYZ From, XYZ Mid)>();
                 foreach (var c in loop)
                 {
-                    XYZ a = Place(c.GetEndPoint(0)), b = Place(c.GetEndPoint(1));
-                    if (c is Line)
-                    {
-                        pts.Add(a);
-                        if (a.DistanceTo(b) > Tol) curves.Add(Line.CreateBound(a, b));
-                    }
-                    else if (c is Arc arc)
-                    {
-                        curves.Add(Arc.Create(a, b, Place(arc.Evaluate(0.5, true))));
-                        pts.AddRange(arc.Tessellate().Take(arc.Tessellate().Count - 1).Select(Place));
-                    }
-                    else return null;
+                    if (!(c is Line) && !(c is Arc)) { _log("wall " + Ids.Of(w.Id) + ": outline not read (edge is a " + c.GetType().Name + ")"); return null; }
+                    edges.Add((Place(c.GetEndPoint(0)), c is Arc ? Place(c.Evaluate(0.5, true)) : null));
+                }
+                Clean(edges);
+                if (edges.Count < 2) continue;
+                var pts = new List<XYZ>();
+                for (int i = 0; i < edges.Count; i++)
+                {
+                    XYZ a = edges[i].From, b = edges[(i + 1) % edges.Count].From;
+                    var c = edges[i].Mid == null ? (Curve)Line.CreateBound(a, b) : Arc.Create(a, b, edges[i].Mid);
+                    curves.Add(c);
+                    var t = c.Tessellate();
+                    pts.AddRange(t.Take(t.Count - 1));
                 }
                 area = Area(pts, start, dir); // only used when there is a single loop
             }
@@ -121,6 +124,22 @@ namespace RevitBackVer
             if (loops.Count == 1 && Math.Abs(area - length * height) <= length * height * 0.002) return null;
             var data = curves.Select(Geo.Curve).ToList();
             return data.Count < 3 || data.Contains(null) ? null : data;
+        }
+
+        /// <summary>Drops edges that became too short, and corners that lie on a straight line or fold back on themselves.</summary>
+        static void Clean(List<(XYZ From, XYZ Mid)> edges)
+        {
+            for (int i = 0; i < edges.Count && edges.Count > 2;)
+            {
+                int prev = (i + edges.Count - 1) % edges.Count, next = (i + 1) % edges.Count;
+                XYZ a = edges[prev].From, b = edges[i].From, c = edges[next].From;
+                bool tooShort = b.DistanceTo(c) <= Tol;
+                bool straight = edges[prev].Mid == null && edges[i].Mid == null && a.DistanceTo(b) > Tol && !tooShort
+                    && (b - a).Normalize().CrossProduct((c - b).Normalize()).GetLength() < 1e-4;
+                if (!tooShort && !straight) { i++; continue; }
+                edges.RemoveAt(i);
+                i = 0;
+            }
         }
 
         static double Area(List<XYZ> pts, XYZ start, XYZ dir)
