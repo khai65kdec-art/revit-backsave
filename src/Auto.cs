@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Runtime.Serialization;
 using Autodesk.Revit.ApplicationServices;
 using Autodesk.Revit.DB;
@@ -17,6 +19,7 @@ namespace RevitBackVer
     ///
     /// Export job: {"Mode":"export","Input":"C:\\a.rvt","Output":"C:\\a.rbk"}
     /// Import job: {"Mode":"import","Input":"C:\\a.rbk","Output":"C:\\a_2026.rvt","Template":"(optional .rte)","FamilyLibrary":"(optional folder)"}
+    /// Downgrade job (same as the ribbon button): {"Mode":"downgrade","Input":"C:\\a.rvt","Target":"2024"}
     /// </summary>
     [DataContract]
     public class AutoJob
@@ -27,6 +30,23 @@ namespace RevitBackVer
         [DataMember] public string Template;
         [DataMember] public string FamilyLibrary;
         [DataMember] public int? Images;   // max pictures, default 300, 0 = none
+        [DataMember] public string Target;       // downgrade job: Revit version to downgrade to
+        [DataMember] public string JobDir;       // status and result files go here instead of the shared folder
+        [DataMember] public bool AutoFamilies;   // import job: also search the family folders set up in this Revit
+        [DataMember] public bool OpenResult;     // import job: leave the saved model open for the user
+    }
+
+    /// <summary>Written once, when a job that has a JobDir ends.</summary>
+    [DataContract]
+    public class AutoResult
+    {
+        [DataMember] public string Error;
+        [DataMember] public string Output;
+        [DataMember] public string Report;
+        [DataMember] public int Native;
+        [DataMember] public int Geometry;
+        [DataMember] public int Skipped;
+        [DataMember] public int Failed;
     }
 
     public static class Auto
@@ -44,16 +64,23 @@ namespace RevitBackVer
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", "RevitBackVer"),
         };
         public static string Dir = Dirs[0];
+        public const string StatusName = "auto_status.txt";
+        public const string ResultName = "result.json";
+        static AutoResult _result;
+        static ExternalEvent _open;
 
         public static void Init(UIControlledApplication app)
         {
             string name = "auto_" + app.ControlledApplication.VersionNumber + ".json";
-            foreach (var d in Dirs)
+            string own = Environment.GetEnvironmentVariable(DowngradeRun.JobVariable);
+            if (!string.IsNullOrEmpty(own) && File.Exists(own)) { _jobFile = own; Dir = Path.GetDirectoryName(own); }
+            else foreach (var d in Dirs)
                 if (File.Exists(Path.Combine(d, name))) { Dir = d; _jobFile = Path.Combine(d, name); break; }
             if (_jobFile == null) return;
             try { using (var s = File.OpenRead(_jobFile)) _job = Json.Read<AutoJob>(s); }
             catch (Exception ex) { Status("ERROR reading job: " + ex.Message); return; }
             File.Delete(_jobFile);
+            if (!string.IsNullOrEmpty(_job.JobDir)) Dir = _job.JobDir;
             _uic = app;
             app.DialogBoxShowing += OnDialog;
             app.ControlledApplication.FailuresProcessing += OnFailures;
@@ -64,7 +91,7 @@ namespace RevitBackVer
         static void Status(string text)
         {
             Directory.CreateDirectory(Dir);
-            File.AppendAllText(Path.Combine(Dir, "auto_status.txt"), DateTime.Now.ToString("s") + " " + text + Environment.NewLine);
+            File.AppendAllText(Path.Combine(Dir, StatusName), DateTime.Now.ToString("s") + " " + text + Environment.NewLine);
         }
 
         static void OnDialog(object sender, DialogBoxShowingEventArgs e)
@@ -88,23 +115,86 @@ namespace RevitBackVer
             {
                 Status("START " + _job.Mode + " in Revit " + app.VersionNumber + ": " + _job.Input);
                 if (_job.Mode == "export") RunExport(app);
+                else if (_job.Mode == "downgrade") RunDowngrade(app);
                 else RunImport(app);
                 Status("DONE " + _job.Output);
             }
-            catch (Exception ex) { Status("ERROR " + ex); }
+            catch (Exception ex)
+            {
+                Status("ERROR " + ex);
+                _result = new AutoResult { Error = ex.Message };
+            }
             finally
             {
                 _uic.DialogBoxShowing -= OnDialog;
                 app.FailuresProcessing -= OnFailures;
             }
+            Finish();
         }
 
-        static void RunExport(Application app)
+        static void Finish()
+        {
+            if (string.IsNullOrEmpty(_job.JobDir) || _result == null) return;
+            // Written under another name first, so that the waiting Revit never reads half a file.
+            string file = Path.Combine(Dir, ResultName);
+            Json.WriteFile(file + ".tmp", _result);
+            File.Move(file + ".tmp", file);
+            if (_result.Error != null) return;
+            try { File.Delete(_job.Input); } catch { } // the package of a one-click run is temporary; kept on failure
+            if (!_job.OpenResult) return;
+            // A document cannot be activated inside this event, only from an external event.
+            try { _open = ExternalEvent.Create(new OpenResultHandler(_result.Output)); _open.Raise(); }
+            catch (Exception ex) { Status("could not open the result: " + ex.Message); }
+        }
+
+        class OpenResultHandler : IExternalEventHandler
+        {
+            readonly string _path;
+            public OpenResultHandler(string path) { _path = path; }
+            public string GetName() => "BackVer: open result";
+            public void Execute(UIApplication app)
+            {
+                try { app.OpenAndActivateDocument(_path); Status("opened " + _path); }
+                catch (Exception ex) { Status("could not open the result: " + ex.Message); }
+            }
+        }
+
+        static void RunDowngrade(Application app)
+        {
+            var doc = Open(app);
+            try
+            {
+                var run = DowngradeRun.Create(doc, _job.Target);
+                _job.Output = run.Output;
+                run.Start(doc, _job.Images ?? 300, Status);
+                Status("job folder: " + run.JobDir);
+            }
+            finally { doc.Close(false); }
+        }
+
+        static Document Open(Application app)
         {
             var mp = ModelPathUtils.ConvertUserVisiblePathToModelPath(_job.Input);
             var opt = new OpenOptions();
             if (BasicFileInfo.Extract(_job.Input).IsWorkshared) opt.DetachFromCentralOption = DetachFromCentralOption.DetachAndPreserveWorksets;
-            var doc = app.OpenDocumentFile(mp, opt);
+            return app.OpenDocumentFile(mp, opt);
+        }
+
+        /// <summary>The folder given in the job, then the library folders set in this Revit's options, then Autodesk's default one.</summary>
+        static string[] FamilyFolders(Application app)
+        {
+            var list = new List<string> { _job.FamilyLibrary };
+            if (_job.AutoFamilies)
+            {
+                try { list.AddRange(app.GetLibraryPaths().Values); } catch (Exception ex) { Status("library paths: " + ex.Message); }
+                list.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Autodesk", "RVT " + app.VersionNumber, "Libraries"));
+            }
+            return list.Where(d => !string.IsNullOrEmpty(d) && Directory.Exists(d)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        static void RunExport(Application app)
+        {
+            var doc = Open(app);
             try
             {
                 var ex = new Exporter(doc) { MaxImages = _job.Images ?? 300, Log = Status };
@@ -125,7 +215,7 @@ namespace RevitBackVer
             string reportPath;
             using (var zip = ZipFile.OpenRead(_job.Input))
             {
-                imp = new Importer(doc, zip, _job.FamilyLibrary);
+                imp = new Importer(doc, zip, FamilyFolders(app)) { Progress = s => Status("STEP Rebuilding: " + s) };
                 imp.Run();
                 reportPath = ReportFiles.Save(_job.Output, imp.Report, zip);
             }
@@ -136,6 +226,7 @@ namespace RevitBackVer
             if (File.Exists(_job.Output)) File.Delete(_job.Output);
             doc.SaveAs(_job.Output, new SaveAsOptions { OverwriteExistingFile = true });
             doc.Close(false);
+            _result = new AutoResult { Output = _job.Output, Report = reportPath, Native = r.Native, Geometry = r.Geometry, Skipped = r.Skipped, Failed = r.Failed };
         }
     }
 }

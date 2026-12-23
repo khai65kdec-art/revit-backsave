@@ -42,6 +42,7 @@ namespace RevitBackVer
 
         public PackageModel Model => _m;
         public int MaxImages = 300;
+        public TimeSpan ImageBudget = TimeSpan.FromMinutes(10);
         public Action<string> Log = _ => { };
         readonly Dictionary<string, byte[]> _images = new Dictionary<string, byte[]>();
 
@@ -65,7 +66,8 @@ namespace RevitBackVer
             ExportMaterials();
             ExportHostTypes();
             CountNotMigrated();
-            if (MaxImages > 0) new Snapshots(_doc, _m, _images, MaxImages, Log, _lostViews).Run();
+            if (MaxImages > 0) Log("Taking pictures for the report...");
+            if (MaxImages > 0) new Snapshots(_doc, _m, _images, MaxImages, Log, _lostViews) { Budget = ImageBudget }.Run();
 
             if (File.Exists(path)) File.Delete(path);
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))

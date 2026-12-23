@@ -12,8 +12,11 @@ Open a Revit 2027 model in Revit 2026 (or any older version down to 2022). BackV
 
 ### Quickstart
 1. Download `BackVer_<version>.zip` from [Releases](https://github.com/khai65kdec-art/revit-backver/releases/latest), unzip it, close Revit and double-click **`Install.cmd`**. It installs the add-in into every Revit 2022–2027 on the PC.
-2. In the **newer** Revit: open the model → **BackVer** tab → **1. Export** → save the `.rbk` package.
-3. In the **older** Revit: File → New → Project (your template) → **BackVer** tab → **2. Rebuild** → choose the `.rbk`. Save As `.rvt`. The report (`*_report.pdf`, `*_report.xlsx`) is saved next to it.
+2. Open the model in the **newer** Revit → **BackVer** tab → **Downgrade** → choose the older version.
+
+That is all. BackVer exports the model, starts the older Revit, finds the families, rebuilds, and leaves the result open there. `<model>_R<version>.rvt` and the report (`*_report.pdf`, `*_report.xlsx`) are saved next to the original, or in `Documents\BackVer` for cloud and unsaved models. Existing files are never overwritten. The new project uses the default template of the older Revit. Families are searched in the library folders set in the older Revit (Options → File Locations → Places) and in Autodesk's library.
+
+**Manual steps**, for example when the two Revit versions are on different computers: **Manual steps → 1. Export** in the newer Revit saves a `.rbk` package. In the older Revit, create a project from your template, then **Manual steps → 2. Rebuild** and Save As.
 
 > **The add-in is not code-signed.** Windows SmartScreen may warn about `Install.cmd`: click *More info* → *Run anyway*. Revit asks once about an unsigned add-in: click **Always Load**. If Revit says the DLL cannot be loaded, right-click the downloaded zip → *Properties* → tick *Unblock*, then unzip again.
 
@@ -24,7 +27,7 @@ Open a Revit 2027 model in Revit 2026 (or any older version down to 2022). BackV
 ### How it works
 ```
 newer Revit                 .rbk package (zip)                 older Revit
-1. Export  ───────────────►  model.json  (elements, types,  ──► 2. Rebuild
+Export     ───────────────►  model.json  (elements, types,  ──► Rebuild
    reads everything           views, sheets, parameters)        native element when possible,
    with the Revit API         geom/*.bin  (meshes)                otherwise a shape with the same
    + takes pictures           images/*.png (report pictures)     geometry, category and parameters
@@ -57,6 +60,7 @@ The .rvt format is closed, so no web page or converter can write an older .rvt w
 Create `%LOCALAPPDATA%\RevitBackVer\auto_<version>.json`, then start that Revit:
 - Export: `{"Mode":"export","Input":"D:\\a.rvt","Output":"D:\\a.rbk","Images":300}`
 - Rebuild: `{"Mode":"import","Input":"D:\\a.rbk","Output":"D:\\a_2026.rvt","FamilyLibrary":"C:\\ProgramData\\Autodesk\\RVT 2026\\Libraries\\English"}`
+- One click: `{"Mode":"downgrade","Input":"D:\\a.rvt","Target":"2024"}` (same as the ribbon button)
 
 Progress goes to `auto_status.txt` in the same folder.
 
@@ -105,8 +109,11 @@ Mở model Revit 2027 bằng Revit 2026 (hoặc bản cũ hơn, thấp nhất 20
 
 **Bắt đầu nhanh**
 1. Tải `BackVer_<version>.zip` ở mục [Releases](https://github.com/khai65kdec-art/revit-backver/releases/latest), giải nén, tắt Revit rồi bấm đúp **`Install.cmd`**. Add-in được cài cho mọi bản Revit 2022–2027 trên máy.
-2. Revit bản **mới**: mở model → tab **BackVer** → **1. Export** → lưu gói `.rbk`.
-3. Revit bản **cũ**: File → New → Project (template của bạn) → tab **BackVer** → **2. Rebuild** → chọn `.rbk`. Save As `.rvt`. Báo cáo `*_report.pdf` và `*_report.xlsx` nằm cạnh file.
+2. Mở model trong Revit bản **mới** → tab **BackVer** → **Downgrade** → chọn bản cũ.
+
+Chỉ vậy thôi. BackVer tự export, tự mở Revit bản cũ, tự tìm family, dựng lại và để model mở sẵn ở đó. File `<model>_R<version>.rvt` và báo cáo `*_report.pdf`, `*_report.xlsx` nằm cạnh file gốc, hoặc trong `Documents\BackVer` nếu model ở trên cloud hay chưa lưu. Không bao giờ ghi đè file có sẵn. Project mới dùng template mặc định của Revit bản cũ. Family được tìm trong các thư mục thư viện đã đặt ở Revit bản cũ (Options → File Locations → Places) và thư viện của Autodesk.
+
+**Làm từng bước (Manual steps)**, ví dụ khi hai bản Revit ở hai máy khác nhau: ở Revit mới bấm **Manual steps → 1. Export** để lưu gói `.rbk`. Ở Revit cũ tạo project từ template của bạn, bấm **Manual steps → 2. Rebuild** rồi Save As.
 
 > **Add-in chưa được ký số.** Windows SmartScreen có thể cảnh báo `Install.cmd`: bấm *More info* → *Run anyway*. Revit hỏi một lần về add-in chưa ký: bấm **Always Load**. Nếu Revit báo không nạp được DLL: chuột phải file zip đã tải → *Properties* → tích *Unblock*, rồi giải nén lại.
 

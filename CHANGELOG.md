@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 – unreleased
+- **One-click downgrade:** open the model, click **Downgrade**, choose the older version. BackVer exports, starts the older Revit, finds the families, rebuilds, saves the `.rvt` and the report next to the original, and leaves the result open. No other questions.
+- Export and Rebuild are still there, under **Manual steps**.
+- Families are searched in the library folders set in the older Revit and in Autodesk's library folder.
+
 ## 1.0.0 – 2026-12-20
 First public release. Tested Revit 2027 → 2026.
 

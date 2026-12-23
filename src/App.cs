@@ -26,10 +26,29 @@ namespace RevitBackVer
             { ToolTip = "Run in the OLDER Revit, in a new project made from your template: rebuild the model from a .rbk package." };
             b1.LargeImage = Icon("export32.png"); b1.Image = Icon("export16.png");
             b2.LargeImage = Icon("import32.png"); b2.Image = Icon("import16.png");
-            panel.AddItem(b1);
-            panel.AddItem(b2);
+            AddDowngradeButton(panel, dll, app.ControlledApplication.VersionNumber);
+            var manual = (PulldownButton)panel.AddItem(new PulldownButtonData("BsManual", "Manual\nsteps")
+            { ToolTip = "Export and rebuild by hand, for example when the two Revit versions are on different computers.", LargeImage = b1.LargeImage, Image = b1.Image });
+            manual.AddPushButton(b1);
+            manual.AddPushButton(b2);
             Auto.Init(app);
             return Result.Succeeded;
+        }
+
+        /// <summary>One button per ribbon: a plain button when there is one older Revit, a list when there are more.</summary>
+        static void AddDowngradeButton(RibbonPanel panel, string dll, string version)
+        {
+            var targets = DowngradeRun.Targets(version);
+            if (targets.Count == 0) return;
+            const string tip = "Rebuild the open model in an older Revit. BackVer exports it, starts the older Revit, " +
+                               "finds the families, then saves the .rvt and the report next to the original. The original is not changed.";
+            PushButtonData Item(string v, string text) =>
+                new PushButtonData("BsDowngrade" + v, text, dll, "RevitBackVer.DowngradeTo" + v)
+                { ToolTip = tip, LargeImage = Icon("import32.png"), Image = Icon("import16.png") };
+            if (targets.Count == 1) { panel.AddItem(Item(targets[0], "Downgrade\nto " + targets[0])); return; }
+            var list = (PulldownButton)panel.AddItem(new PulldownButtonData("BsDowngrade", "Downgrade\nto...")
+            { ToolTip = tip, LargeImage = Icon("import32.png"), Image = Icon("import16.png") });
+            foreach (var v in targets) list.AddPushButton(Item(v, "Revit " + v));
         }
 
         public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;

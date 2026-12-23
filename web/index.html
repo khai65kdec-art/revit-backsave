@@ -296,11 +296,15 @@ function renderGuide() {
       <a class="btn ghost" href="${zip(to)}" download>Add-in cho Revit ${to}</a><br>
       <span class="note">Unzip into <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> and <code>...\\Addins\\${to}\\</code>
       (you get <code>RevitBackVer.addin</code> and a <code>RevitBackVer</code> folder). Restart Revit and choose "Always Load".</span></li>
-    <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackVer</b> tab → <b>1. Export</b>, save the <code>.rbk</code> file.
+    <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackVer</b> tab → <b>Downgrade</b> → <b>Revit ${to}</b>. The rebuilt file and the report are saved next to the original.</li>
+  </ol>
+  <p><b>Two computers?</b> Use the manual steps instead:</p>
+  <ol class="steps">
+    <li><b>In Revit ${from}</b>: <b>BackVer</b> tab → <b>Manual steps</b> → <b>1. Export</b>, save the <code>.rbk</code> file.
       <span class="note">For a central model, open it with "Detach from Central".</span></li>
     <li><b>In Revit ${to}</b>: File → New → Project with your <b>company template</b> (ideally with your door/window/furniture families).
       To keep worksets, turn on Collaborate → Worksharing first.</li>
-    <li><b>BackVer</b> tab → <b>2. Rebuild</b>, choose the <code>.rbk</code> file.
+    <li><b>BackVer</b> tab → <b>Manual steps</b> → <b>2. Rebuild</b>, choose the <code>.rbk</code> file.
       When asked, choose the <b>Revit ${to}</b> family library folder (for example <code>C:\\ProgramData\\Autodesk\\RVT ${to}\\Libraries</code>) so families come back as real families.</li>
     <li>When it finishes, <b>Save As</b> a <code>.rvt</code>. Read <code>*_report.pdf</code>, or open <code>*_report.json</code> in tab "4. Result report" to filter and export CSV.</li>
   </ol>`;

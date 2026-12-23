@@ -19,7 +19,7 @@ namespace RevitBackVer
         readonly Document _doc;
         readonly ZipArchive _zip;
         readonly PackageModel _m;
-        readonly string _familyLib;
+        readonly List<string> _familyLibs;
         public readonly ImportReport Report = new ImportReport();
 
         readonly Dictionary<long, ElementId> _map = new Dictionary<long, ElementId>();       // source id -> new id
@@ -30,11 +30,17 @@ namespace RevitBackVer
         string _lastError;
         string _lastDetail;
 
-        public Importer(Document doc, ZipArchive zip, string familyLibrary)
+        /// <summary>Called with the name of each section before it starts.</summary>
+        public Action<string> Progress = _ => { };
+
+        /// <summary>Family search time limit: library paths can point to a slow or very large network share.</summary>
+        static readonly TimeSpan LibraryBudget = TimeSpan.FromSeconds(60);
+
+        public Importer(Document doc, ZipArchive zip, params string[] familyLibraries)
         {
             _doc = doc;
             _zip = zip;
-            _familyLib = familyLibrary;
+            _familyLibs = (familyLibraries ?? new string[0]).Where(x => !string.IsNullOrEmpty(x)).ToList();
             using (var s = zip.GetEntry("model.json").Open()) _m = Json.Read<PackageModel>(s);
         }
 
@@ -73,6 +79,7 @@ namespace RevitBackVer
 
         void Step(string name, Action a)
         {
+            Progress(name);
             try { a(); Report.Log.Add("OK: " + name); }
             catch (Exception ex) { Report.Log.Add("ERROR in " + name + ": " + ex.Message); }
         }
@@ -390,21 +397,37 @@ namespace RevitBackVer
 
         bool LoadFromLibrary(string familyName)
         {
-            if (string.IsNullOrEmpty(_familyLib) || !Directory.Exists(_familyLib)) return false;
+            if (_familyLibs.Count == 0) return false;
             if (_rfaIndex == null)
             {
                 _rfaIndex = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var f in Directory.EnumerateFiles(_familyLib, "*.rfa", SearchOption.AllDirectories))
-                {
-                    var n = Path.GetFileNameWithoutExtension(f);
-                    if (!_rfaIndex.ContainsKey(n)) _rfaIndex[n] = f;
-                }
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                foreach (var lib in _familyLibs) IndexFamilies(lib, clock);
+                if (clock.Elapsed > LibraryBudget) Report.Log.Add("Family search stopped after " + LibraryBudget.TotalSeconds + " s; some library folders were not searched.");
+                Report.Log.Add("Family library: " + _rfaIndex.Count + " families in " + string.Join("; ", _familyLibs));
             }
             if (!_rfaIndex.TryGetValue(familyName, out var path)) return false;
             bool loaded = false;
             Tx("BackVer: load family", () => { loaded = _doc.LoadFamily(path, out Family _); });
             if (loaded) Report.Log.Add("Loaded family from library: " + path);
             return loaded;
+        }
+
+        /// <summary>First folder wins for a family name. A folder that cannot be read is skipped, not fatal.</summary>
+        void IndexFamilies(string dir, System.Diagnostics.Stopwatch clock)
+        {
+            if (clock.Elapsed > LibraryBudget) return;
+            try
+            {
+                foreach (var f in Directory.EnumerateFiles(dir, "*.rfa"))
+                {
+                    var n = Path.GetFileNameWithoutExtension(f);
+                    if (!_rfaIndex.ContainsKey(n)) _rfaIndex[n] = f;
+                }
+                foreach (var sub in Directory.EnumerateDirectories(dir)) IndexFamilies(sub, clock);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         void ImportInstances()

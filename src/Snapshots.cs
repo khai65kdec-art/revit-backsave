@@ -21,7 +21,7 @@ namespace RevitBackVer
         readonly Action<string> _log;
         readonly Dictionary<long, long> _lostViews;
         readonly string _tmp = Path.Combine(Path.GetTempPath(), "RevitBackVer_img_" + Guid.NewGuid().ToString("N"));
-        static readonly TimeSpan Budget = TimeSpan.FromMinutes(10);
+        public TimeSpan Budget = TimeSpan.FromMinutes(10);
 
         public Snapshots(Document doc, PackageModel m, Dictionary<string, byte[]> output, int max, Action<string> log, Dictionary<long, long> lostViews)
         {
