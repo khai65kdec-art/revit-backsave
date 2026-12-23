@@ -17,28 +17,32 @@ namespace RevitBackVer
         readonly Document _doc;
         readonly Action<string> _log;
 
+        /// <summary>Volume of each wall without its doors, windows and rectangular openings (ft3), filled by Read.</summary>
+        public readonly Dictionary<long, double> GrossVolumes = new Dictionary<long, double>();
+
         public WallProfiles(Document doc, Action<string> log) { _doc = doc; _log = log; }
 
         public Dictionary<long, List<CurveData>> Read(List<Wall> walls, IEnumerable<ElementId> openings)
         {
             var result = new Dictionary<long, List<CurveData>>();
-            var straight = walls.Where(w => w.WallType.Kind == WallKind.Basic && (w.Location as LocationCurve)?.Curve is Line).ToList();
+            var basic = walls.Where(w => w.WallType.Kind == WallKind.Basic && w.Location is LocationCurve).ToList();
             if (_doc.IsReadOnly) { _log("wall outlines not checked: document is read-only"); return result; }
             using (var t = new Transaction(_doc, "BackVer: read wall outlines"))
             {
                 t.Start();
                 try
                 {
-                    var inserts = straight.SelectMany(w => w.FindInserts(false, false, false, false)).Where(i => _doc.GetElement(i) is FamilyInstance)
+                    var inserts = basic.SelectMany(w => w.FindInserts(false, false, false, false)).Where(i => _doc.GetElement(i) is FamilyInstance)
                         .Concat(openings).Distinct().ToList();
                     Remove(inserts);
                     _doc.Regenerate();
-                    foreach (var w in straight)
+                    foreach (var w in basic)
                     {
                         if (!w.IsValidObject) continue;
                         try
                         {
-                            var p = Outline(w);
+                            GrossVolumes[Ids.Of(w.Id)] = Geo.Volume(w);
+                            var p = ((LocationCurve)w.Location).Curve is Line ? Outline(w) : null;
                             if (p != null) result[Ids.Of(w.Id)] = p;
                         }
                         catch (Exception ex) { _log("wall " + Ids.Of(w.Id) + ": outline not read (" + ex.Message + ")"); }
@@ -78,7 +82,7 @@ namespace RevitBackVer
                 .Select(s => HostObjectUtils.GetSideFaces(w, s).Select(r => w.GetGeometryObjectFromReference(r)).OfType<PlanarFace>().ToList())
                 .Where(l => l.Count == 1 && Math.Abs(l[0].FaceNormal.Z) < 1e-6)
                 .Select(l => l[0]).OrderByDescending(f => f.Area).FirstOrDefault();
-            if (face == null) return null;
+            if (face == null) { _log("wall " + Ids.Of(w.Id) + ": outline not read (its sides are not one flat face)"); return null; }
 
             // Joins make the face a little longer or shorter than the wall line; pull those ends back to it.
             XYZ Place(XYZ p)
@@ -95,21 +99,24 @@ namespace RevitBackVer
             var loops = face.GetEdgesAsCurveLoops();
             foreach (var loop in loops)
             {
-                var pts = new List<XYZ>();
+                // Each entry is where an edge starts, plus its middle point when it is an arc. An edge ends where the
+                // next one starts, so the loop stays closed after points have been moved or dropped.
+                var edges = new List<(XYZ From, XYZ Mid)>();
                 foreach (var c in loop)
                 {
-                    XYZ a = Place(c.GetEndPoint(0)), b = Place(c.GetEndPoint(1));
-                    if (c is Line)
-                    {
-                        pts.Add(a);
-                        if (a.DistanceTo(b) > Tol) curves.Add(Line.CreateBound(a, b));
-                    }
-                    else if (c is Arc arc)
-                    {
-                        curves.Add(Arc.Create(a, b, Place(arc.Evaluate(0.5, true))));
-                        pts.AddRange(arc.Tessellate().Take(arc.Tessellate().Count - 1).Select(Place));
-                    }
-                    else return null;
+                    if (!(c is Line) && !(c is Arc)) { _log("wall " + Ids.Of(w.Id) + ": outline not read (edge is a " + c.GetType().Name + ")"); return null; }
+                    edges.Add((Place(c.GetEndPoint(0)), c is Arc ? Place(c.Evaluate(0.5, true)) : null));
+                }
+                Clean(edges);
+                if (edges.Count < 2) continue;
+                var pts = new List<XYZ>();
+                for (int i = 0; i < edges.Count; i++)
+                {
+                    XYZ a = edges[i].From, b = edges[(i + 1) % edges.Count].From;
+                    var c = edges[i].Mid == null ? (Curve)Line.CreateBound(a, b) : Arc.Create(a, b, edges[i].Mid);
+                    curves.Add(c);
+                    var t = c.Tessellate();
+                    pts.AddRange(t.Take(t.Count - 1));
                 }
                 area = Area(pts, start, dir); // only used when there is a single loop
             }
@@ -117,6 +124,22 @@ namespace RevitBackVer
             if (loops.Count == 1 && Math.Abs(area - length * height) <= length * height * 0.002) return null;
             var data = curves.Select(Geo.Curve).ToList();
             return data.Count < 3 || data.Contains(null) ? null : data;
+        }
+
+        /// <summary>Drops edges that became too short, and corners that lie on a straight line or fold back on themselves.</summary>
+        static void Clean(List<(XYZ From, XYZ Mid)> edges)
+        {
+            for (int i = 0; i < edges.Count && edges.Count > 2;)
+            {
+                int prev = (i + edges.Count - 1) % edges.Count, next = (i + 1) % edges.Count;
+                XYZ a = edges[prev].From, b = edges[i].From, c = edges[next].From;
+                bool tooShort = b.DistanceTo(c) <= Tol;
+                bool straight = edges[prev].Mid == null && edges[i].Mid == null && a.DistanceTo(b) > Tol && !tooShort
+                    && (b - a).Normalize().CrossProduct((c - b).Normalize()).GetLength() < 1e-4;
+                if (!tooShort && !straight) { i++; continue; }
+                edges.RemoveAt(i);
+                i = 0;
+            }
         }
 
         static double Area(List<XYZ> pts, XYZ start, XYZ dir)

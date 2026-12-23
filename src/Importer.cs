@@ -332,42 +332,101 @@ namespace RevitBackVer
                     continue;
                 }
                 _typeMap.TryGetValue(w.TypeId, out var typeId);
-                bool nativeOk = w.NativeOk && typeId != null;
-                // The profile already fixes the position and height; writing these afterwards would move or stretch it.
-                if (nativeOk && w.Profile != null) w.Params.RemoveAll(p => ProfileDriven.Contains(p.BuiltIn));
-                var id = NativeOrGeometry(w, nativeOk, () =>
-                {
-                    if (w.Profile != null)
-                    {
-                        var edges = w.Profile.Select(Geo.Curve).ToList();
-                        var pw = Wall.Create(_doc, edges, typeId, LevelFor(w.LevelId, edges.Min(c => c.GetEndPoint(0).Z)).Id, w.Structural);
-                        pw.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
-                        _doc.Regenerate();
-                        if (w.Facing != null && pw.Orientation.DotProduct(Geo.X(w.Facing)) < 0) { pw.Flip(); _doc.Regenerate(); }
-                        // Changing the location line or flipping can shift the wall sideways: put it back on the source line.
-                        var gap = Geo.Curve(w.Curve).GetEndPoint(0) - ((LocationCurve)pw.Location).Curve.GetEndPoint(0);
-                        var side = pw.Orientation * gap.DotProduct(pw.Orientation);
-                        if (side.GetLength() > 1e-6) ElementTransformUtils.MoveElement(_doc, pw.Id, side);
-                        return pw;
-                    }
-                    var curve = Geo.Curve(w.Curve);
-                    var level = LevelFor(w.LevelId, curve.GetEndPoint(0).Z);
-                    var wall = Wall.Create(_doc, curve, typeId, level.Id, w.Height > 0.01 ? w.Height : 10, w.BaseOffset, w.Flipped, w.Structural);
-                    wall.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
-                    ((LocationCurve)wall.Location).Curve = curve;
-                    var top = Mapped(w.TopLevelId);
-                    if (top != null)
-                    {
-                        wall.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE)?.Set(top);
-                        wall.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET)?.Set(w.TopOffset);
-                    }
-                    return wall;
-                }, w.Note);
+                var id = NativeOrGeometry(w, w.NativeOk && typeId != null, () => BestWall(w, typeId), w.Note);
                 if (w.Openings == null || !(id != null && _doc.GetElement(id) is Wall host)) continue;
                 foreach (var o in w.Openings)
                     if (!Tx("BackVer: wall opening", () => _doc.Create.NewOpening(host, new XYZ(o[0], o[1], o[2]), new XYZ(o[3], o[4], o[5]))))
                         Report.Log.Add("Wall " + w.Id + ": opening not rebuilt (" + _lastError + ")");
             }
+        }
+
+        /// <summary>
+        /// Revit can accept a profile and still put the wall at another height or stretch it. So each way of building
+        /// the wall is tried and measured against the source, and the closest one is kept.
+        /// </summary>
+        Element BestWall(WallData w, ElementId typeId)
+        {
+            var ways = new List<(string Name, Func<Wall> Build)>();
+            if (w.Profile != null) ways.Add(("outline", () => WallFromProfile(w, typeId)));
+            ways.Add(("plain", () => PlainWall(w, typeId)));
+
+            int best = -1;
+            double bestError = double.MaxValue;
+            string failure = null;
+            for (int i = 0; i < ways.Count && ways.Count > 1; i++)
+                using (var st = new SubTransaction(_doc))
+                {
+                    st.Start();
+                    try
+                    {
+                        var wall = ways[i].Build();
+                        _doc.Regenerate();
+                        double error = WallError(w, wall);
+                        if (error < bestError) { best = i; bestError = error; }
+                        if (error < 0.005) { st.Commit(); return Built(w, wall, ways[i].Name); }
+                    }
+                    catch (Exception ex) { failure = ways[i].Name + ": " + ex.Message.Split('\n')[0].Trim(); }
+                    if (st.GetStatus() == TransactionStatus.Started) st.RollBack();
+                }
+            if (ways.Count == 1) best = 0;
+            if (best < 0) throw new Exception(failure);
+            if (failure != null) Report.Log.Add("Wall " + w.Id + ": " + failure);
+            if (ways.Count > 1) Report.Log.Add($"Wall {w.Id}: no exact rebuild, kept '{ways[best].Name}' (off by {bestError * 100:0.#} %)");
+            return Built(w, ways[best].Build(), ways[best].Name);
+        }
+
+        static Wall Built(WallData w, Wall wall, string way)
+        {
+            // An outline already fixes position and height; writing these afterwards would move or stretch the wall.
+            if (way == "outline") w.Params.RemoveAll(p => ProfileDriven.Contains(p.BuiltIn));
+            return wall;
+        }
+
+        /// <summary>Relative difference from the source in volume, bottom and top; 0 is exact.</summary>
+        static double WallError(WallData w, Wall wall)
+        {
+            double error = w.GrossVolume > 1e-6 ? Math.Abs(Geo.Volume(wall) - w.GrossVolume) / w.GrossVolume : 0;
+            var bb = wall.get_BoundingBox(null);
+            if (bb == null) return double.MaxValue;
+            if (w.Center != null && w.Size != null && w.Size[2] > 1e-6)
+                error += (Math.Abs(bb.Min.Z - (w.Center[2] - w.Size[2] / 2)) + Math.Abs(bb.Max.Z - (w.Center[2] + w.Size[2] / 2))) / w.Size[2];
+            return error;
+        }
+
+        Wall WallFromProfile(WallData w, ElementId typeId)
+        {
+            var edges = w.Profile.Select(Geo.Curve).ToList();
+            double bottom = edges.Min(c => Math.Min(c.GetEndPoint(0).Z, c.GetEndPoint(1).Z));
+            var wall = Wall.Create(_doc, edges, typeId, LevelFor(w.LevelId, bottom).Id, w.Structural);
+            wall.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
+            _doc.Regenerate();
+            if (w.Facing != null && wall.Orientation.DotProduct(Geo.X(w.Facing)) < 0) { wall.Flip(); _doc.Regenerate(); }
+            // Changing the location line or flipping can shift the wall sideways: put it back on the source line.
+            var gap = Geo.Curve(w.Curve).GetEndPoint(0) - ((LocationCurve)wall.Location).Curve.GetEndPoint(0);
+            var side = wall.Orientation * gap.DotProduct(wall.Orientation);
+            if (side.GetLength() > 1e-6) ElementTransformUtils.MoveElement(_doc, wall.Id, side);
+            // Revit puts the lowest point of the profile on the level, whatever its height: lift it with the base offset.
+            _doc.Regenerate();
+            var offset = wall.get_Parameter(BuiltInParameter.WALL_BASE_OFFSET);
+            double lift = bottom - wall.get_BoundingBox(null).Min.Z;
+            if (Math.Abs(lift) > 1e-6) offset.Set(offset.AsDouble() + lift);
+            return wall;
+        }
+
+        Wall PlainWall(WallData w, ElementId typeId)
+        {
+            var curve = Geo.Curve(w.Curve);
+            var level = LevelFor(w.LevelId, curve.GetEndPoint(0).Z);
+            var wall = Wall.Create(_doc, curve, typeId, level.Id, w.Height > 0.01 ? w.Height : 10, w.BaseOffset, w.Flipped, w.Structural);
+            wall.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
+            ((LocationCurve)wall.Location).Curve = curve;
+            var top = Mapped(w.TopLevelId);
+            if (top != null)
+            {
+                wall.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE)?.Set(top);
+                wall.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET)?.Set(w.TopOffset);
+            }
+            return wall;
         }
 
         static readonly HashSet<int> ProfileDriven = new HashSet<int>(new[]
@@ -387,6 +446,19 @@ namespace RevitBackVer
                 var e = _doc.GetElement(Ids.To(item.NewId));
                 if (e == null) continue;
                 double now = Geo.Volume(e);
+                var bb = e.get_BoundingBox(null);
+                if (bb != null && d.Center != null && d.Size != null)
+                {
+                    // Joins change the ends of a wall, so walls and slabs are checked by height only.
+                    double shift = d is InstanceData
+                        ? ((bb.Min + bb.Max) / 2).DistanceTo(Geo.X(d.Center))
+                        : Math.Max(Math.Abs(bb.Min.Z - d.Center[2] + d.Size[2] / 2), Math.Abs(bb.Max.Z - d.Center[2] - d.Size[2] / 2));
+                    if (shift > 0.05)
+                    {
+                        item.Note = (item.Note != null ? item.Note + "; " : "") + $"position or height differs from the original by {shift * 304.8:0} mm";
+                        Report.Log.Add($"{d.Category} {d.Id}: position or height differs by {shift * 304.8:0} mm");
+                    }
+                }
                 if (Math.Abs(now - d.Volume) <= d.Volume * 0.01) continue;
                 item.Note = (item.Note != null ? item.Note + "; " : "") + "volume differs from the original by more than 1 % (cut, profile, join or family version not fully matched)";
                 Report.Log.Add($"{d.Category} {d.Id}: volume {d.Volume * 0.0283168466:0.####} -> {now * 0.0283168466:0.####} m3");
@@ -546,7 +618,8 @@ namespace RevitBackVer
                     tMin = Math.Min(tMin, t); tMax = Math.Max(tMax, t);
                 }
             var p1 = start + dir * tMin; var p2 = start + dir * tMax;
-            Tx("BackVer: opening", () => _doc.Create.NewOpening(wall, new XYZ(p1.X, p1.Y, bb.Min.Z), new XYZ(p2.X, p2.Y, bb.Max.Z)));
+            if (!Tx("BackVer: opening", () => _doc.Create.NewOpening(wall, new XYZ(p1.X, p1.Y, bb.Min.Z), new XYZ(p2.X, p2.Y, bb.Max.Z))))
+                Report.Log.Add("Wall " + d.HostId + ": hole for " + d.Category + " " + d.Id + " not cut (" + _lastError + ")");
         }
 
         void ImportRooms()

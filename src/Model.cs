@@ -179,6 +179,7 @@ namespace RevitBackVer
         [DataMember(Order = 32)] public List<CurveData> Profile;      // edited elevation profile, null for a plain wall
         [DataMember(Order = 33)] public List<double[]> Openings;      // rectangular wall openings: x1 y1 z1 x2 y2 z2
         [DataMember(Order = 34)] public double[] Facing;              // exterior direction, used when rebuilding from a profile
+        [DataMember(Order = 35)] public double GrossVolume;           // volume without doors, windows and openings; picks the best rebuild
     }
 
     [DataContract]
