@@ -166,7 +166,8 @@ namespace RevitBackVer
         {
             var openings = All<Opening>().Where(o => o.Host is Wall && o.IsRectBoundary)
                 .ToLookup(o => Ids.Of(o.Host.Id), o => (Id: Ids.Of(o.Id), Rect: Geo.P(o.BoundaryRect[0]).Concat(Geo.P(o.BoundaryRect[1])).ToArray()));
-            var profiles = new WallProfiles(_doc, Log).Read(All<Wall>().ToList(), openings.SelectMany(g => g.Select(o => Ids.To(o.Id))));
+            var outlines = new WallProfiles(_doc, Log);
+            var profiles = outlines.Read(All<Wall>().ToList(), openings.SelectMany(g => g.Select(o => Ids.To(o.Id))));
             foreach (var w in All<Wall>())
             {
                 var wt = w.WallType;
@@ -192,6 +193,7 @@ namespace RevitBackVer
                     d.Volume = Geo.Volume(w);
                     d.Facing = Geo.P(w.Orientation);
                     if (profiles.TryGetValue(d.Id, out var profile)) d.Profile = profile;
+                    if (outlines.GrossVolumes.TryGetValue(d.Id, out var gross)) d.GrossVolume = gross;
                 }
                 if (d.NativeOk)
                 {

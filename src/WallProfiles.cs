@@ -17,28 +17,32 @@ namespace RevitBackVer
         readonly Document _doc;
         readonly Action<string> _log;
 
+        /// <summary>Volume of each wall without its doors, windows and rectangular openings (ft3), filled by Read.</summary>
+        public readonly Dictionary<long, double> GrossVolumes = new Dictionary<long, double>();
+
         public WallProfiles(Document doc, Action<string> log) { _doc = doc; _log = log; }
 
         public Dictionary<long, List<CurveData>> Read(List<Wall> walls, IEnumerable<ElementId> openings)
         {
             var result = new Dictionary<long, List<CurveData>>();
-            var straight = walls.Where(w => w.WallType.Kind == WallKind.Basic && (w.Location as LocationCurve)?.Curve is Line).ToList();
+            var basic = walls.Where(w => w.WallType.Kind == WallKind.Basic && w.Location is LocationCurve).ToList();
             if (_doc.IsReadOnly) { _log("wall outlines not checked: document is read-only"); return result; }
             using (var t = new Transaction(_doc, "BackVer: read wall outlines"))
             {
                 t.Start();
                 try
                 {
-                    var inserts = straight.SelectMany(w => w.FindInserts(false, false, false, false)).Where(i => _doc.GetElement(i) is FamilyInstance)
+                    var inserts = basic.SelectMany(w => w.FindInserts(false, false, false, false)).Where(i => _doc.GetElement(i) is FamilyInstance)
                         .Concat(openings).Distinct().ToList();
                     Remove(inserts);
                     _doc.Regenerate();
-                    foreach (var w in straight)
+                    foreach (var w in basic)
                     {
                         if (!w.IsValidObject) continue;
                         try
                         {
-                            var p = Outline(w);
+                            GrossVolumes[Ids.Of(w.Id)] = Geo.Volume(w);
+                            var p = ((LocationCurve)w.Location).Curve is Line ? Outline(w) : null;
                             if (p != null) result[Ids.Of(w.Id)] = p;
                         }
                         catch (Exception ex) { _log("wall " + Ids.Of(w.Id) + ": outline not read (" + ex.Message + ")"); }
@@ -78,7 +82,7 @@ namespace RevitBackVer
                 .Select(s => HostObjectUtils.GetSideFaces(w, s).Select(r => w.GetGeometryObjectFromReference(r)).OfType<PlanarFace>().ToList())
                 .Where(l => l.Count == 1 && Math.Abs(l[0].FaceNormal.Z) < 1e-6)
                 .Select(l => l[0]).OrderByDescending(f => f.Area).FirstOrDefault();
-            if (face == null) return null;
+            if (face == null) { _log("wall " + Ids.Of(w.Id) + ": outline not read (its sides are not one flat face)"); return null; }
 
             // Joins make the face a little longer or shorter than the wall line; pull those ends back to it.
             XYZ Place(XYZ p)
