@@ -69,6 +69,7 @@ namespace RevitBackVer
                 Step("Rooms", ImportRooms);
                 Step("Other elements", ImportOthers);
                 Step("Parameters", ImportParameters);
+                Step("Volume check", CheckVolumes);
                 Step("Views", ImportViews);
                 Step("Schedules", ImportSchedules);
                 Step("Sheets", ImportSheets);
@@ -332,8 +333,23 @@ namespace RevitBackVer
                 }
                 _typeMap.TryGetValue(w.TypeId, out var typeId);
                 bool nativeOk = w.NativeOk && typeId != null;
-                NativeOrGeometry(w, nativeOk, () =>
+                // The profile already fixes the position and height; writing these afterwards would move or stretch it.
+                if (nativeOk && w.Profile != null) w.Params.RemoveAll(p => ProfileDriven.Contains(p.BuiltIn));
+                var id = NativeOrGeometry(w, nativeOk, () =>
                 {
+                    if (w.Profile != null)
+                    {
+                        var edges = w.Profile.Select(Geo.Curve).ToList();
+                        var pw = Wall.Create(_doc, edges, typeId, LevelFor(w.LevelId, edges.Min(c => c.GetEndPoint(0).Z)).Id, w.Structural);
+                        pw.get_Parameter(BuiltInParameter.WALL_KEY_REF_PARAM)?.Set(w.LocationLine);
+                        _doc.Regenerate();
+                        if (w.Facing != null && pw.Orientation.DotProduct(Geo.X(w.Facing)) < 0) { pw.Flip(); _doc.Regenerate(); }
+                        // Changing the location line or flipping can shift the wall sideways: put it back on the source line.
+                        var gap = Geo.Curve(w.Curve).GetEndPoint(0) - ((LocationCurve)pw.Location).Curve.GetEndPoint(0);
+                        var side = pw.Orientation * gap.DotProduct(pw.Orientation);
+                        if (side.GetLength() > 1e-6) ElementTransformUtils.MoveElement(_doc, pw.Id, side);
+                        return pw;
+                    }
                     var curve = Geo.Curve(w.Curve);
                     var level = LevelFor(w.LevelId, curve.GetEndPoint(0).Z);
                     var wall = Wall.Create(_doc, curve, typeId, level.Id, w.Height > 0.01 ? w.Height : 10, w.BaseOffset, w.Flipped, w.Structural);
@@ -347,6 +363,33 @@ namespace RevitBackVer
                     }
                     return wall;
                 }, w.Note);
+                if (w.Openings == null || !(id != null && _doc.GetElement(id) is Wall host)) continue;
+                foreach (var o in w.Openings)
+                    if (!Tx("BackVer: wall opening", () => _doc.Create.NewOpening(host, new XYZ(o[0], o[1], o[2]), new XYZ(o[3], o[4], o[5]))))
+                        Report.Log.Add("Wall " + w.Id + ": opening not rebuilt (" + _lastError + ")");
+            }
+        }
+
+        static readonly HashSet<int> ProfileDriven = new HashSet<int>(new[]
+        {
+            BuiltInParameter.WALL_BASE_CONSTRAINT, BuiltInParameter.WALL_BASE_OFFSET, BuiltInParameter.WALL_HEIGHT_TYPE,
+            BuiltInParameter.WALL_TOP_OFFSET, BuiltInParameter.WALL_USER_HEIGHT_PARAM,
+        }.Select(b => (int)b));
+
+        /// <summary>An element can be created without error and still differ (attached top, missing cut): say so in the report.</summary>
+        void CheckVolumes()
+        {
+            Tx("BackVer: regenerate", () => _doc.Regenerate());
+            var items = Report.Items.Where(i => i.Status == "native").GroupBy(i => i.SourceId).ToDictionary(g => g.Key, g => g.First());
+            foreach (var d in _m.Walls.Cast<ElementData>().Concat(_m.Slabs).Concat(_m.Instances))
+            {
+                if (d.Volume <= 1e-6 || !items.TryGetValue(d.Id, out var item)) continue;
+                var e = _doc.GetElement(Ids.To(item.NewId));
+                if (e == null) continue;
+                double now = Geo.Volume(e);
+                if (Math.Abs(now - d.Volume) <= d.Volume * 0.01) continue;
+                item.Note = (item.Note != null ? item.Note + "; " : "") + "volume differs from the original by more than 1 % (cut, profile, join or family version not fully matched)";
+                Report.Log.Add($"{d.Category} {d.Id}: volume {d.Volume * 0.0283168466:0.####} -> {now * 0.0283168466:0.####} m3");
             }
         }
 

@@ -4,6 +4,8 @@
 - **One-click downgrade:** open the model, click **Downgrade**, choose the older version. BackVer exports, starts the older Revit, finds the families, rebuilds, saves the `.rvt` and the report next to the original, and leaves the result open. No other questions.
 - Export and Rebuild are still there, under **Manual steps**.
 - Families are searched in the library folders set in the older Revit and in Autodesk's library folder.
+- Walls with an edited profile, an attached or cut top, a rectangular opening or an embedded curtain wall are rebuilt with their real outline. 1.0.0 rebuilt them as plain rectangles and reported them as native without a note.
+- The volume of every native wall, floor, ceiling and family instance is compared with the source after the rebuild; a difference above 1 % is noted in the report.
 
 ## 1.0.0 – 2026-12-20
 First public release. Tested Revit 2027 → 2026.

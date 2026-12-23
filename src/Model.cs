@@ -87,6 +87,7 @@ namespace RevitBackVer
         [DataMember(Order = 11)] public double[] Center;     // bounding box centre, internal units
         [DataMember(Order = 12)] public double[] Size;       // bounding box size
         [DataMember(Order = 13)] public string Image;        // zip entry "images/<id>.png" or null
+        [DataMember(Order = 14)] public double Volume;       // solid volume of a native candidate, compared after the rebuild
     }
 
     /// <summary>Something the package cannot carry (2D items, links, unsupported views...).</summary>
@@ -175,6 +176,9 @@ namespace RevitBackVer
         [DataMember(Order = 29)] public int LocationLine;
         [DataMember(Order = 30)] public bool NativeOk;   // false -> rebuild as geometry
         [DataMember(Order = 31)] public string Note;
+        [DataMember(Order = 32)] public List<CurveData> Profile;      // edited elevation profile, null for a plain wall
+        [DataMember(Order = 33)] public List<double[]> Openings;      // rectangular wall openings: x1 y1 z1 x2 y2 z2
+        [DataMember(Order = 34)] public double[] Facing;              // exterior direction, used when rebuilding from a profile
     }
 
     [DataContract]

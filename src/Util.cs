@@ -55,6 +55,27 @@ namespace RevitBackVer
         public static double[] P(XYZ p) => new[] { Math.Round(p.X, 7), Math.Round(p.Y, 7), Math.Round(p.Z, 7) };
         public static XYZ X(double[] a) => new XYZ(a[0], a[1], a[2]);
 
+        /// <summary>Total volume of the visible solids of an element (ft3), 0 when it has none.</summary>
+        public static double Volume(Element e)
+        {
+            double Sum(GeometryElement ge)
+            {
+                double v = 0;
+                foreach (GeometryObject go in ge)
+                {
+                    if (go is Solid s) { if (s.Faces.Size > 0) v += Math.Abs(s.Volume); }
+                    else if (go is GeometryInstance gi) { var inst = gi.GetInstanceGeometry(); if (inst != null) v += Sum(inst); }
+                }
+                return v;
+            }
+            try
+            {
+                var g = e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine });
+                return g == null ? 0 : Sum(g);
+            }
+            catch { return 0; }
+        }
+
         /// <summary>Line or arc to data; null for unsupported curve types.</summary>
         public static CurveData Curve(Curve c)
         {

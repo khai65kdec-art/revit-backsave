@@ -66,7 +66,7 @@ namespace RevitBackVer
                 .GroupBy(i => (StatusLabel(i.Status), i.Category, Join(i.Family, i.Type), i.Note ?? (i.Status == "geometry" ? "No native equivalent in the older version" : "")))
                 .OrderBy(g => g.Key.Item1).ThenByDescending(g => g.Count()).ToList();
             doc.Section($"B. Kept with changes ({kept.Sum(g => g.Count())} items in {kept.Count} groups)",
-                "Kept as shape: same geometry, materials, category and parameters, but no longer a family or system element. Partly kept: rebuilt natively, one setting could not be copied.");
+                "Kept as shape: same geometry, materials, category and parameters, but no longer a family or system element. Partly kept: rebuilt natively, but a setting or part of the shape differs (see Reason).");
             doc.Table(new[] { "Result", "Category", "Family / Type", "Count", "Reason" }, new double[] { 150, 190, 300, 70, 390 },
                 kept.Select(g => new[] { g.Key.Item1, g.Key.Item2, g.Key.Item3, g.Count().ToString(), g.Key.Item4 }));
 

@@ -164,6 +164,9 @@ namespace RevitBackVer
 
         void ExportWalls()
         {
+            var openings = All<Opening>().Where(o => o.Host is Wall && o.IsRectBoundary)
+                .ToLookup(o => Ids.Of(o.Host.Id), o => (Id: Ids.Of(o.Id), Rect: Geo.P(o.BoundaryRect[0]).Concat(Geo.P(o.BoundaryRect[1])).ToArray()));
+            var profiles = new WallProfiles(_doc, Log).Read(All<Wall>().ToList(), openings.SelectMany(g => g.Select(o => Ids.To(o.Id))));
             foreach (var w in All<Wall>())
             {
                 var wt = w.WallType;
@@ -184,6 +187,21 @@ namespace RevitBackVer
                 d.NativeOk = d.Curve != null && wt.Kind == WallKind.Basic && d.LevelId > 0;
                 if (wt.Kind == WallKind.Curtain) d.Note = "Curtain wall: panels and mullions rebuilt as geometry";
                 else if (d.Curve == null) d.Note = "Wall curve type not supported (ellipse/spline)";
+                if (d.NativeOk)
+                {
+                    d.Volume = Geo.Volume(w);
+                    d.Facing = Geo.P(w.Orientation);
+                    if (profiles.TryGetValue(d.Id, out var profile)) d.Profile = profile;
+                }
+                if (d.NativeOk)
+                {
+                    d.Openings = new List<double[]>();
+                    foreach (var o in openings[d.Id])
+                    {
+                        d.Openings.Add(o.Rect);
+                        _handled.Add(o.Id);
+                    }
+                }
                 if (d.NativeOk) _hostTypes.Add(d.TypeId);
                 if (wt.Kind != WallKind.Curtain) SaveGeometry(w, d);
                 _m.Walls.Add(d);
@@ -237,7 +255,7 @@ namespace RevitBackVer
                 catch { }
             }
             d.NativeOk = ok && d.LevelId > 0;
-            if (d.NativeOk) _hostTypes.Add(d.TypeId);
+            if (d.NativeOk) { _hostTypes.Add(d.TypeId); d.Volume = Geo.Volume(e); }
             SaveGeometry(e, d);
             _m.Slabs.Add(d);
         }
@@ -275,6 +293,7 @@ namespace RevitBackVer
                 }
                 else if (fi.Location is LocationCurve lc) d.Curve = Geo.Curve(lc.Curve);
                 d.NativeOk = !d.InPlace && !GeometryOnlyInstanceCats.Contains(bic) && (d.Point != null || d.Curve != null);
+                if (d.NativeOk) d.Volume = Geo.Volume(fi);
                 SaveGeometry(fi, d);
                 _m.Instances.Add(d);
             }
