@@ -196,6 +196,19 @@ namespace RevitBackVer
                     }
                     if (best != null) Pair(x, best, true);
                 }
+
+            // 4) Right place on plan but wrong height: better reported as moved than as missing.
+            const double planReach = 1.0, heightReach = 35.0;
+            foreach (var x in a)
+            {
+                if (x.Match != null || x.Kind != Kind.Model || x.Center == null || !left.TryGetValue(Key(x), out var pool)) continue;
+                var best = pool.Where(y => !y.Taken && y.Center != null
+                        && Math.Abs(y.Center.X - x.Center.X) <= planReach && Math.Abs(y.Center.Y - x.Center.Y) <= planReach
+                        && Math.Abs(y.Center.Z - x.Center.Z) <= heightReach
+                        && Math.Abs((y.Max - y.Min).X - (x.Max - x.Min).X) <= planReach && Math.Abs((y.Max - y.Min).Y - (x.Max - x.Min).Y) <= planReach)
+                    .OrderBy(y => y.Center.DistanceTo(x.Center)).FirstOrDefault();
+                if (best != null) Pair(x, best, true);
+            }
         }
 
         // ------------------------------------------------------------ comparing
@@ -263,6 +276,7 @@ namespace RevitBackVer
             {
                 string k = ParamKey(p);
                 if (k == null || !p.HasValue || !seen.Add(k)) continue;
+                if (x.NewId && k == "b" + (long)(int)BuiltInParameter.IFC_GUID) continue; // follows the ID, which is already counted as new
                 if (shape && k[0] == 'b') continue; // a shape has none of the built-in parameters of the family; reported once as "shape"
                 _r.ValuesCompared++;
                 other.TryGetValue(k, out var q);
