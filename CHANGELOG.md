@@ -6,6 +6,7 @@
 - Families are searched in the library folders set in the older Revit and in Autodesk's library folder.
 - Walls with an edited profile, an attached or cut top, a rectangular opening or an embedded curtain wall are rebuilt with their real outline. 1.0.0 rebuilt them as plain rectangles and reported them as native without a note.
 - The volume of every native wall, floor, ceiling and family instance is compared with the source after the rebuild; a difference above 1 % is noted in the report.
+- **Verify a copy:** compares the original with a downgraded copy made by any tool, and lists what is missing, changed or now a shape in a PDF with pictures and an Excel file.
 
 ## 1.0.0 – 2026-12-20
 First public release. Tested Revit 2027 → 2026.

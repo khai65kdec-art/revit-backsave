@@ -33,7 +33,16 @@ Export     ───────────────►  model.json  (elemen
    + takes pictures           images/*.png (report pictures)     geometry, category and parameters
                                                                  ──► *_report.pdf  *_report.xlsx  *_report.json
 ```
-The .rvt format is closed, so no web page or converter can write an older .rvt without Revit. Only Revit writes valid .rvt files, so BackVer runs inside Revit through the public Revit API. The source model is never changed: pictures are taken in a temporary view and everything is rolled back. `web/index.html` is an optional offline page (nothing is uploaded) to check which Revit version saved a file, inspect a package and filter a report.
+The .rvt format is closed. BackVer does not edit it: it runs inside Revit through the public Revit API, so the model never leaves your computer. The source model is never changed: pictures are taken in a temporary view and everything is rolled back. `web/index.html` is an optional offline page (nothing is uploaded) to check which Revit version saved a file, inspect a package and filter a report.
+
+### Verify a downgraded copy
+Works for a copy made by BackVer **or by any other tool**. In the newer Revit, open the original, click **BackVer → Verify a copy** and choose the downgraded `.rvt`. BackVer opens the copy in the background, compares it with the original and saves `<copy>_verify.pdf` and `<copy>_verify.xlsx` next to it:
+- **Missing:** elements, views and 2D items that are not in the copy.
+- **Changed:** a different type, volume, surface area or position.
+- **Now a shape:** elements that look the same but can no longer be edited as a family or system element.
+- **Data:** every parameter value that differs.
+
+Elements are matched by UniqueId, then by type and place. Nothing is uploaded and neither file is changed.
 
 ### What is kept
 - **Native elements:** levels, grids, basic walls (type, layers, heights, constraints, location line), floors, ceilings, rooms, and family instances (doors, windows, furniture, columns, beams...) when the family exists in the template or the family library.
@@ -118,6 +127,8 @@ Chỉ vậy thôi. BackVer tự export, tự mở Revit bản cũ, tự tìm fam
 > **Add-in chưa được ký số.** Windows SmartScreen có thể cảnh báo `Install.cmd`: bấm *More info* → *Run anyway*. Revit hỏi một lần về add-in chưa ký: bấm **Always Load**. Nếu Revit báo không nạp được DLL: chuột phải file zip đã tải → *Properties* → tích *Unblock*, rồi giải nén lại.
 
 **Thử trong một phút:** dùng model mẫu có sẵn khi cài Revit, ví dụ `C:\ProgramData\Autodesk\RVT 2027\Dynamo\Samples\Data\DynamoSampleModel.rvt` (6.4 MB). Model mẫu thuộc về Autodesk nên không đính kèm ở đây.
+
+**Kiểm chứng bản đã hạ (Verify):** dùng được cho bản hạ bằng BackVer hoặc bất kỳ công cụ nào khác. Ở Revit bản mới, mở file gốc, bấm **BackVer → Verify a copy** rồi chọn file `.rvt` đã hạ. BackVer so hai file và lưu `<copy>_verify.pdf`, `<copy>_verify.xlsx` cạnh file đó: phần bị thiếu, phần đổi loại, thể tích hoặc vị trí, phần chỉ còn hình khối, và mọi thông số khác nhau. Không tải gì lên mạng, không sửa file nào.
 
 **Giữ được:** level, grid, tường, sàn, trần, phòng, family (nếu có ở bản cũ) dạng gốc; các đối tượng còn lại giữ hình dạng, vật liệu và toàn bộ thông số; shared parameter (giữ GUID); mặt bằng, mặt cắt, mặt đứng, callout, drafting view, view 3D và camera render (vị trí mắt, phối cảnh, section box, crop), view range, tỷ lệ, kiểu hiển thị, ẩn/hiện category, view template, cài đặt render; sun settings, tọa độ địa lý, hướng bắc thực; text, detail line, filled region, tag, room tag, detail component; sheet, schedule; workset.
 

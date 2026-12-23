@@ -56,24 +56,23 @@ namespace RevitBackVer
         public static XYZ X(double[] a) => new XYZ(a[0], a[1], a[2]);
 
         /// <summary>Total volume of the visible solids of an element (ft3), 0 when it has none.</summary>
-        public static double Volume(Element e)
+        public static double Volume(Element e) => Solids(e).Sum(s => Math.Abs(s.Volume));
+
+        /// <summary>Every visible solid of an element at fine detail, in model coordinates.</summary>
+        public static List<Solid> Solids(Element e)
         {
-            double Sum(GeometryElement ge)
+            var list = new List<Solid>();
+            void Walk(GeometryElement ge)
             {
-                double v = 0;
                 foreach (GeometryObject go in ge)
                 {
-                    if (go is Solid s) { if (s.Faces.Size > 0) v += Math.Abs(s.Volume); }
-                    else if (go is GeometryInstance gi) { var inst = gi.GetInstanceGeometry(); if (inst != null) v += Sum(inst); }
+                    if (go is Solid s) { if (s.Faces.Size > 0) list.Add(s); }
+                    else if (go is GeometryInstance gi) { var inst = gi.GetInstanceGeometry(); if (inst != null) Walk(inst); }
                 }
-                return v;
             }
-            try
-            {
-                var g = e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine });
-                return g == null ? 0 : Sum(g);
-            }
-            catch { return 0; }
+            try { var g = e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine }); if (g != null) Walk(g); }
+            catch { list.Clear(); }
+            return list;
         }
 
         /// <summary>Line or arc to data; null for unsupported curve types.</summary>

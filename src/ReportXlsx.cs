@@ -32,7 +32,12 @@ namespace RevitBackVer
                 ("Not transferred", new[] { "Category", "Family", "Type", "Name", "Old ID", "Level", "View", "X (mm)", "Y (mm)", "Z (mm)", "Reason" },
                     new double[] { 22, 28, 28, 28, 11, 14, 22, 10, 10, 10, 60 }, lost),
             };
+            WriteBook(path, sheets);
+        }
 
+        /// <summary>Writes sheets with a frozen header row, filters and column widths.</summary>
+        internal static void WriteBook(string path, List<(string Name, string[] Head, double[] Widths, List<object[]> Rows)> sheets)
+        {
             if (File.Exists(path)) File.Delete(path);
             using (var fs = File.Create(path))
             using (var z = new ZipArchive(fs, ZipArchiveMode.Create))
@@ -103,7 +108,7 @@ namespace RevitBackVer
         }
 
         static string Col(int i) { var s = ""; i++; while (i > 0) { int m = (i - 1) % 26; s = (char)('A' + m) + s; i = (i - 1) / 26; } return s; }
-        static object Mm(double[] c, int k) => c == null ? null : (object)Math.Round(c[k] * 304.8);
+        internal static object Mm(double[] c, int k) => c == null ? null : (object)Math.Round(c[k] * 304.8);
         static int Order(string s) => s == "failed" ? 0 : s == "geometry" ? 1 : s == "skipped" ? 2 : 3;
         static string Label(string s) => s == "failed" ? "Not rebuilt" : s == "geometry" ? "Kept as shape" : s == "native" ? "Native" : "Skipped";
     }

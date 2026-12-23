@@ -20,6 +20,7 @@ namespace RevitBackVer
     /// Export job: {"Mode":"export","Input":"C:\\a.rvt","Output":"C:\\a.rbk"}
     /// Import job: {"Mode":"import","Input":"C:\\a.rbk","Output":"C:\\a_2026.rvt","Template":"(optional .rte)","FamilyLibrary":"(optional folder)"}
     /// Downgrade job (same as the ribbon button): {"Mode":"downgrade","Input":"C:\\a.rvt","Target":"2024"}
+    /// Verify job, in the newer Revit: {"Mode":"verify","Input":"C:\\a.rvt","Compare":"C:\\a_2024.rvt"}
     /// </summary>
     [DataContract]
     public class AutoJob
@@ -31,6 +32,7 @@ namespace RevitBackVer
         [DataMember] public string FamilyLibrary;
         [DataMember] public int? Images;   // max pictures, default 300, 0 = none
         [DataMember] public string Target;       // downgrade job: Revit version to downgrade to
+        [DataMember] public string Compare;      // verify job: the downgraded copy
         [DataMember] public string JobDir;       // status and result files go here instead of the shared folder
         [DataMember] public bool AutoFamilies;   // import job: also search the family folders set up in this Revit
         [DataMember] public bool OpenResult;     // import job: leave the saved model open for the user
@@ -116,6 +118,7 @@ namespace RevitBackVer
                 Status("START " + _job.Mode + " in Revit " + app.VersionNumber + ": " + _job.Input);
                 if (_job.Mode == "export") RunExport(app);
                 else if (_job.Mode == "downgrade") RunDowngrade(app);
+                else if (_job.Mode == "verify") RunVerify(app);
                 else RunImport(app);
                 Status("DONE " + _job.Output);
             }
@@ -168,6 +171,18 @@ namespace RevitBackVer
                 _job.Output = run.Output;
                 run.Start(doc, _job.Images ?? 300, Status);
                 Status("job folder: " + run.JobDir);
+            }
+            finally { doc.Close(false); }
+        }
+
+        static void RunVerify(Application app)
+        {
+            var doc = Open(app);
+            try
+            {
+                var (r, path) = Verifier.Run(doc, _job.Compare, _job.Output, _job.Images ?? 200, Status);
+                _job.Output = path;
+                Status($"verified checked={r.Checked} same={r.Same} missing={r.Missing} shapes={r.Shapes} geometry={r.Geometry} data={r.Data} values={r.ValuesChanged}/{r.ValuesCompared}");
             }
             finally { doc.Close(false); }
         }

@@ -31,6 +31,12 @@ namespace RevitBackVer
             { ToolTip = "Export and rebuild by hand, for example when the two Revit versions are on different computers.", LargeImage = b1.LargeImage, Image = b1.Image });
             manual.AddPushButton(b1);
             manual.AddPushButton(b2);
+            panel.AddItem(new PushButtonData("BsVerify", "Verify\na copy", dll, typeof(VerifyCommand).FullName)
+            {
+                ToolTip = "Compare the open original with a downgraded copy made by BackVer or any other tool. " +
+                          "Lists what is missing, became a shape or changed, in a PDF with pictures and an Excel file. Nothing is uploaded and no file is changed.",
+                LargeImage = Icon("export32.png"), Image = Icon("export16.png"),
+            });
             Auto.Init(app);
             return Result.Succeeded;
         }

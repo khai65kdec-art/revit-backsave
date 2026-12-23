@@ -24,10 +24,10 @@ namespace RevitBackVer
         public static void Write(string pdfPath, ImportReport r, ZipArchive zip, string xlsxName)
         {
             var pdf = new PdfDoc();
-            var doc = new Painter(pdf, r);
+            var doc = new Painter(pdf, "BackVer – Downgrade report  ·  " + r.SourceFile + "  ·  Revit " + r.SourceRevitVersion + " → " + r.TargetRevitVersion);
             var lost = r.Lost ?? new List<LostItem>();
 
-            doc.Summary(xlsxName);
+            doc.Summary(r, xlsxName);
 
             // Overview: one plan per level, every problem spot coloured.
             var levels = r.LevelImages ?? new List<LevelImage>();
@@ -57,7 +57,7 @@ namespace RevitBackVer
                     ("Reason", first.Reason),
                     ("Levels", Distinct(g.Select(x => x.Level))),
                     ("Views", Distinct(g.Select(x => x.View))),
-                    ("IDs", Ids(g.Select(x => x.Id))),
+                    ("IDs", IdList(g.Select(x => x.Id))),
                 });
             }
 
@@ -79,13 +79,13 @@ namespace RevitBackVer
             public Row(string st, string c, string t, string r, long id, string l, string v, string img) { Status = st; Category = c; Type = t; Reason = r; Id = id; Level = l; View = v; Image = img; }
         }
 
-        static string Distinct(IEnumerable<string> xs)
+        internal static string Distinct(IEnumerable<string> xs)
         {
             var d = xs.Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
             return d.Count <= 4 ? string.Join(", ", d) : string.Join(", ", d.Take(4)) + $" and {d.Count - 4} more";
         }
 
-        static string Ids(IEnumerable<long> ids)
+        internal static string IdList(IEnumerable<long> ids)
         {
             var l = ids.ToList();
             return l.Count <= 12 ? string.Join(", ", l) : string.Join(", ", l.Take(12)) + $" … and {l.Count - 12} more (see Excel)";
@@ -93,7 +93,7 @@ namespace RevitBackVer
 
         static string StatusLabel(string s) => s == "failed" ? "Not rebuilt" : s == "geometry" ? "Kept as shape" : s == "native" ? "Partly kept" : "Skipped";
         static (int, int, int) StatusColor(string s) => s == "failed" ? (185, 28, 28) : s == "geometry" ? (180, 83, 9) : s == "native" ? (21, 128, 61) : (55, 48, 163);
-        static string Join(string a, string b) => string.Join(" : ", new[] { a, b }.Where(x => !string.IsNullOrEmpty(x)));
+        internal static string Join(string a, string b) => string.Join(" : ", new[] { a, b }.Where(x => !string.IsNullOrEmpty(x)));
 
         static Bitmap Image(ZipArchive zip, string entry, bool trim)
         {
@@ -106,9 +106,19 @@ namespace RevitBackVer
                 using (var ms = new MemoryStream())
                 {
                     s.CopyTo(ms);
-                    ms.Position = 0;
-                    using (var tmp = new Bitmap(ms)) return trim ? Trim(tmp) : new Bitmap(tmp);
+                    return Image(ms.ToArray(), trim);
                 }
+            }
+            catch { return null; }
+        }
+
+        internal static Bitmap Image(byte[] png, bool trim)
+        {
+            if (png == null) return null;
+            try
+            {
+                using (var ms = new MemoryStream(png))
+                using (var tmp = new Bitmap(ms)) return trim ? Trim(tmp) : new Bitmap(tmp);
             }
             catch { return null; }
         }
@@ -141,17 +151,17 @@ namespace RevitBackVer
             return cropped;
         }
 
-        class Painter
+        internal class Painter
         {
             readonly PdfDoc _pdf;
-            readonly ImportReport _r;
+            readonly string _header;
             readonly PdfFont _reg, _bold;
             double _y; int _pageNo;
             static readonly (int, int, int) Ink = (29, 35, 48), Mute = (102, 112, 133), LineC = (228, 231, 236), White = (255, 255, 255);
 
-            public Painter(PdfDoc pdf, ImportReport r)
+            public Painter(PdfDoc pdf, string header)
             {
-                _pdf = pdf; _r = r;
+                _pdf = pdf; _header = header;
                 var fonts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
                 string Pick(params string[] names) => names.Select(n => Path.Combine(fonts, n)).FirstOrDefault(File.Exists)
                     ?? throw new FileNotFoundException("No TrueType font found in " + fonts);
@@ -164,51 +174,67 @@ namespace RevitBackVer
             {
                 _pdf.NewPage();
                 _pageNo++;
-                _pdf.Text(_reg, 16, Mute, Margin, 30, _reg.Fit("BackVer – Downgrade report  ·  " + _r.SourceFile + "  ·  Revit " + _r.SourceRevitVersion + " → " + _r.TargetRevitVersion, 16, W - 2 * Margin - 120));
+                _pdf.Text(_reg, 16, Mute, Margin, 30, _reg.Fit(_header, 16, W - 2 * Margin - 120));
                 _pdf.Text(_reg, 16, Mute, W - Margin - 80, 30, "Page " + _pageNo);
                 _y = 80;
             }
 
             void Need(double h) { if (_y + h > H - Margin) NewPage(); }
 
-            public void Summary(string xlsxName)
+            public void Summary(ImportReport r, string xlsxName)
             {
                 _pdf.Text(_bold, 34, Ink, Margin, _y, "Revit downgrade report"); _y += 60;
-                _y += _pdf.TextBox(_reg, 20, Mute, Margin, _y, W - 2 * Margin, 2, $"{_r.SourceFile}   ·   Revit {_r.SourceRevitVersion} → {_r.TargetRevitVersion}   ·   {_r.ImportedAt}") + 24;
+                _y += _pdf.TextBox(_reg, 20, Mute, Margin, _y, W - 2 * Margin, 2, $"{r.SourceFile}   ·   Revit {r.SourceRevitVersion} → {r.TargetRevitVersion}   ·   {r.ImportedAt}") + 24;
                 var stats = new[]
                 {
-                    ("Rebuilt natively", _r.Native, (22, 163, 74)),
-                    ("Kept as shapes", _r.Geometry, (180, 83, 9)),
-                    ("Skipped", _r.Skipped, (55, 48, 163)),
-                    ("Not rebuilt", _r.Failed, (185, 28, 28)),
-                    ("Not transferred (2D, links...)", _r.Lost?.Count ?? 0, (185, 28, 28)),
+                    ("Rebuilt natively", r.Native, (22, 163, 74)),
+                    ("Kept as shapes", r.Geometry, (180, 83, 9)),
+                    ("Skipped", r.Skipped, (55, 48, 163)),
+                    ("Not rebuilt", r.Failed, (185, 28, 28)),
+                    ("Not transferred (2D, links...)", r.Lost?.Count ?? 0, (185, 28, 28)),
                 };
-                double bw = (W - 2 * Margin - 4 * 16) / 5.0;
-                for (int i = 0; i < stats.Length; i++)
-                {
-                    double x = Margin + i * (bw + 16);
-                    _pdf.Rect(x, _y, bw, 120, null, LineC);
-                    _pdf.Text(_bold, 34, stats[i].Item3, x + 14, _y + 12, stats[i].Item2.ToString());
-                    _pdf.TextBox(_reg, 16, Mute, x + 14, _y + 66, bw - 24, 2, stats[i].Item1);
-                }
-                _y += 150;
-                _pdf.Text(_reg, 20, Ink, Margin, _y, $"Parameter values written: {_r.ParamsSet}   ·   not written: {_r.ParamsFailed}"); _y += 36;
+                Stats(stats);
+                _pdf.Text(_reg, 20, Ink, Margin, _y, $"Parameter values written: {r.ParamsSet}   ·   not written: {r.ParamsFailed}"); _y += 36;
                 if (xlsxName != null) { _pdf.Text(_reg, 20, Ink, Margin, _y, "Full list with every element ID: " + xlsxName); _y += 36; }
                 _y += 14;
 
                 _pdf.Text(_bold, 26, Ink, Margin, _y, "By category"); _y += 44;
-                var rows = _r.Items.GroupBy(i => i.Category ?? "")
+                var rows = r.Items.GroupBy(i => i.Category ?? "")
                     .Select(g => (g.Key, g.Count(x => x.Status == "native"), g.Count(x => x.Status == "geometry"), g.Count(x => x.Status == "skipped"), g.Count(x => x.Status == "failed")))
                     .OrderByDescending(x => x.Item2 + x.Item3 + x.Item4 + x.Item5).ToList();
                 Row("Category", "Native", "Shape", "Skipped", "Failed", true);
                 foreach (var row in rows) Row(row.Key, row.Item2.ToString(), row.Item3.ToString(), row.Item4.ToString(), row.Item5.ToString(), false);
-                if (_r.Lost != null && _r.Lost.Count > 0)
+                if (r.Lost != null && r.Lost.Count > 0)
                 {
                     _y += 20; Need(80);
                     _pdf.Text(_bold, 26, Ink, Margin, _y, "Not transferred, by category"); _y += 44;
                     Row("Category", "Count", "", "", "", true);
-                    foreach (var g in _r.Lost.GroupBy(l => l.Category).OrderByDescending(g => g.Count())) Row(g.Key, g.Count().ToString(), "", "", "", false);
+                    foreach (var g in r.Lost.GroupBy(l => l.Category).OrderByDescending(g => g.Count())) Row(g.Key, g.Count().ToString(), "", "", "", false);
                 }
+            }
+
+            public void Title(string title, string line)
+            {
+                _pdf.Text(_bold, 34, Ink, Margin, _y, title); _y += 60;
+                _y += _pdf.TextBox(_reg, 20, Mute, Margin, _y, W - 2 * Margin, 2, line) + 24;
+            }
+
+            public void Heading(string text) { Need(120); _y += 14; _pdf.Text(_bold, 26, Ink, Margin, _y, text); _y += 44; }
+
+            public void Line(string text) { Need(60); _y += _pdf.TextBox(_reg, 20, Ink, Margin, _y, W - 2 * Margin, 3, text) + 10; }
+
+            /// <summary>A row of boxes with one number each.</summary>
+            public void Stats((string Label, int Value, (int, int, int) Color)[] stats)
+            {
+                double bw = (W - 2 * Margin - (stats.Length - 1) * 16) / stats.Length;
+                for (int i = 0; i < stats.Length; i++)
+                {
+                    double x = Margin + i * (bw + 16);
+                    _pdf.Rect(x, _y, bw, 120, null, LineC);
+                    _pdf.Text(_bold, 34, stats[i].Color, x + 14, _y + 12, stats[i].Value.ToString());
+                    _pdf.TextBox(_reg, 16, Mute, x + 14, _y + 66, bw - 24, 2, stats[i].Label);
+                }
+                _y += 150;
             }
 
             void Row(string a, string b, string c, string d, string e, bool head)
