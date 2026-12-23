@@ -180,6 +180,7 @@ namespace RevitBackVer
         [DataMember(Order = 33)] public List<double[]> Openings;      // rectangular wall openings: x1 y1 z1 x2 y2 z2
         [DataMember(Order = 34)] public double[] Facing;              // exterior direction, used when rebuilding from a profile
         [DataMember(Order = 35)] public double GrossVolume;           // volume without doors, windows and openings; picks the best rebuild
+        [DataMember(Order = 36)] public List<CurveData> Sketch;       // edited profile as drawn in Revit, null when never edited
     }
 
     [DataContract]
@@ -212,6 +213,7 @@ namespace RevitBackVer
         [DataMember(Order = 32)] public string StructuralType;
         [DataMember(Order = 33)] public bool NativeOk;
         [DataMember(Order = 34)] public List<ParamData> TypeParams = new List<ParamData>();
+        [DataMember(Order = 35)] public double[] Hole;   // hole it cuts in a straight wall: x1 y1 z1 x2 y2 z2
     }
 
     [DataContract]
