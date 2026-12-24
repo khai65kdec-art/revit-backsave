@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>RevitBackVer</Name>
+    <Assembly>RevitBackVer\RevitBackVer.dll</Assembly>
+    <AddInId>5B0C6F3E-8F2A-4C1D-9E7B-2A6D4F1B9C30</AddInId>
+    <FullClassName>RevitBackVer.App</FullClassName>
+    <VendorId>BKSV</VendorId>
+    <VendorDescription>RevitBackVer</VendorDescription>
+  </AddIn>
+</RevitAddIns>

@@ -34,12 +34,11 @@ The .rvt format is closed, so no web page or converter can write an older .rvt w
 ```
 Install-BackVer.bat    the only file to click
 data/
-  releases/            the add-in, one zip per Revit version (2022–2027)
-  tools/               the install script
+  addin/               the add-in, one folder per Revit version (2022–2027)
   web/index.html       optional offline page
   docs/                this page, changelog, license
 ```
-The installer copies the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>` for each Revit it finds. To uninstall, close Revit and delete `RevitBackVer.addin` and the `RevitBackVer` folder there. If Revit says the DLL cannot be loaded, right-click the downloaded zip > *Properties* > tick *Unblock*, extract again and reinstall.
+The installer is a plain-text `.bat` file and does not use PowerShell. It copies the add-in to `%APPDATA%\Autodesk\Revit\Addins\<year>` for each Revit it finds. To uninstall, close Revit and delete `RevitBackVer.addin` and the `RevitBackVer` folder there. If the installer says Windows has marked the files, or Revit cannot load the DLL, right-click the downloaded zip > *Properties* > tick *Unblock*, extract again and install again.
 
 ### Try it
 Use a sample model that ships with Revit, for example `C:\ProgramData\Autodesk\RVT 2027\Dynamo\Samples\Data\DynamoSampleModel.rvt` (6.4 MB). Result on 2026-12-20, Revit 2027 to 2026: 81 native, 227 shapes, 8 skipped, 7 failed, all 19 views rebuilt, source file unchanged.
@@ -67,9 +66,9 @@ BackVer is written from scratch on the public Revit API. It contains no code, en
 
 **Tường (bản 1.0.0):** tường đã sửa profile, bị đối tượng khác cắt hoặc attach vào mái, sàn có thể trở lại thành hình chữ nhật thường. Báo cáo không liệt kê các tường này, nên hãy tự kiểm tra.
 
-**Gói tải về gồm:** `Install-BackVer.bat` là file duy nhất cần bấm. Thư mục `data` chứa add-in cho từng bản Revit, script cài đặt, trang web offline tùy chọn (`data/web/index.html`) và tài liệu.
+**Gói tải về gồm:** `Install-BackVer.bat` là file duy nhất cần bấm. Thư mục `data` chứa add-in cho từng bản Revit, trang web offline tùy chọn (`data/web/index.html`) và tài liệu.
 
-**Gỡ cài đặt:** tắt Revit, vào `%APPDATA%\Autodesk\Revit\Addins\<năm>`, xóa file `RevitBackVer.addin` và thư mục `RevitBackVer`. Nếu Revit báo không nạp được DLL: chuột phải file zip đã tải > *Properties* > tích *Unblock*, giải nén và cài lại.
+**Gỡ cài đặt:** tắt Revit, vào `%APPDATA%\Autodesk\Revit\Addins\<năm>`, xóa file `RevitBackVer.addin` và thư mục `RevitBackVer`. Nếu bộ cài báo Windows đánh dấu file tải về, hoặc Revit không nạp được DLL: chuột phải file zip đã tải > *Properties* > tích *Unblock*, giải nén và cài lại.
 
 **Thử nhanh:** dùng model mẫu có sẵn khi cài Revit, ví dụ `C:\ProgramData\Autodesk\RVT 2027\Dynamo\Samples\Data\DynamoSampleModel.rvt` (6.4 MB).
 

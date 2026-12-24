@@ -1,7 +1,7 @@
 # Changelog
 
 ## Package – 2026-12-24
-The add-in is still 1.0.0. The download now holds one file to click, `Install-BackVer.bat` (was `Install.cmd`), and a `data` folder. Shorter README.
+The add-in is still 1.0.0. The download now holds one file to click, `Install-BackVer.bat` (was `Install.cmd`), and a `data` folder. The installer no longer uses PowerShell. Shorter README.
 
 ## 1.0.0 – 2026-12-20
 First public release. Tested Revit 2027 → 2026.
