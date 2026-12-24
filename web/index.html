@@ -291,7 +291,7 @@ function renderGuide() {
   const zip = v => `../releases/RevitBackVer_${v}.zip`;
   out.innerHTML = `
   <ol class="steps">
-    <li><b>Install the add-in</b>: close Revit and run <code>Install.cmd</code> (it installs every Revit version it finds), or unzip manually:
+    <li><b>Install the add-in</b>: close Revit and run <code>Install-BackVer</code> (it installs every Revit version it finds), or unzip manually:
       <a class="btn ghost" href="${zip(from)}" download>Add-in cho Revit ${from}</a>
       <a class="btn ghost" href="${zip(to)}" download>Add-in cho Revit ${to}</a><br>
       <span class="note">Unzip into <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> and <code>...\\Addins\\${to}\\</code>

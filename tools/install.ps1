@@ -2,7 +2,7 @@
 $root = Split-Path -Parent $PSScriptRoot
 $releases = Join-Path $root 'releases'
 if (Get-Process Revit -ErrorAction SilentlyContinue) {
-    Write-Host 'Please close Revit first, then run Install.cmd again.' -ForegroundColor Yellow
+    Write-Host 'Please close Revit first, then run Install-BackVer again.' -ForegroundColor Yellow
     exit 1
 }
 # Files downloaded from the internet are marked as blocked; .NET refuses to load a blocked DLL.

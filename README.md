@@ -1,123 +1,78 @@
-<p align="center"><img src="docs/logo.png" width="72" alt="BackVer"></p>
+# BackVer
 
-# BackVer – Downgrade Revit files
+Open a newer Revit model in an older Revit. / Mở file Revit bản mới bằng Revit bản cũ.
 
-**English** · [Tiếng Việt](#tiếng-việt)
+<a href="https://github.com/khai65kdec-art/revit-backver/archive/refs/heads/download.zip"><img src="docs/download.png" alt="Download BackVer" width="340"></a>
 
-Open a Revit 2027 model in Revit 2026 (or any older version down to 2022). BackVer rebuilds the model in the older Revit, keeps as much as possible, and gives you a short PDF and an Excel list of everything that could not be kept.
+**Version 1.0.0** · [Details / Chi tiết](docs/DETAILS.md) · [Changelog](docs/CHANGELOG.md) · [Releases](../../releases)
 
-<p align="center"><img src="docs/readme/report-preview.jpg" width="820" alt="Report: summary page and overview plan (red = not transferred, orange = kept as a shape)"></p>
+<img src="docs/readme/report-preview.jpg" width="820" alt="Report: summary page and overview plan (red = not transferred, orange = kept as a shape)">
 
-**[⬇ Download the latest release](https://github.com/khai65kdec-art/revit-backver/releases/latest)** · Windows · Revit 2022–2027 · free, MIT licence
+## English
 
-### Quickstart
-1. Download `BackVer_<version>.zip` from [Releases](https://github.com/khai65kdec-art/revit-backver/releases/latest), unzip it, close Revit and double-click **`Install.cmd`**. It installs the add-in into every Revit 2022–2027 on the PC.
-2. In the **newer** Revit: open the model → **BackVer** tab → **1. Export** → save the `.rbk` package.
-3. In the **older** Revit: File → New → Project (your template) → **BackVer** tab → **2. Rebuild** → choose the `.rbk`. Save As `.rvt`. The report (`*_report.pdf`, `*_report.xlsx`) is saved next to it.
+### Install
+1. Click **Download**, right-click the zip > **Extract All**.
+2. Close Revit, double-click **Install-BackVer**. No admin rights needed.
+3. Start Revit and choose **Always Load** if it asks.
 
-> **The add-in is not code-signed.** Windows SmartScreen may warn about `Install.cmd`: click *More info* → *Run anyway*. Revit asks once about an unsigned add-in: click **Always Load**. If Revit says the DLL cannot be loaded, right-click the downloaded zip → *Properties* → tick *Unblock*, then unzip again.
+Needs Windows 10/11 and Revit 2022–2027, both the newer and the older version. The file is not signed, so Windows may ask first: **More info** > **Run anyway**. On a company PC, IT may block it.
 
-**Supported:** Windows 10/11 · Revit 2022, 2023, 2024 (.NET Framework 4.8), 2025, 2026 (.NET 8), 2027 (.NET 10). Install the add-in in both the newer and the older Revit.
+### Use
+1. **Newer Revit:** open the model, tab **BackVer** > **1. Export**, save the `.rbk` file.
+2. **Older Revit:** make a new project from your template, tab **BackVer** > **2. Rebuild**, choose the `.rbk` file, then **Save As**.
+3. Read the **PDF and Excel report** next to the new file. It lists what was not kept.
 
-**Try it in one minute:** use a sample model that ships with Revit, for example `C:\ProgramData\Autodesk\RVT 2027\Dynamo\Samples\Data\DynamoSampleModel.rvt` (6.4 MB). Sample models belong to Autodesk and are not included here.
-
-### How it works
-```
-newer Revit                 .rbk package (zip)                 older Revit
-1. Export  ───────────────►  model.json  (elements, types,  ──► 2. Rebuild
-   reads everything           views, sheets, parameters)        native element when possible,
-   with the Revit API         geom/*.bin  (meshes)                otherwise a shape with the same
-   + takes pictures           images/*.png (report pictures)     geometry, category and parameters
-                                                                 ──► *_report.pdf  *_report.xlsx  *_report.json
-```
-The .rvt format is closed, so no web page or converter can write an older .rvt without Revit. Only Revit writes valid .rvt files, so BackVer runs inside Revit through the public Revit API. The source model is never changed: pictures are taken in a temporary view and everything is rolled back. `web/index.html` is an optional offline page (nothing is uploaded) to check which Revit version saved a file, inspect a package and filter a report.
-
-### What is kept
-- **Native elements:** levels, grids, basic walls (type, layers, heights, constraints, location line), floors, ceilings, rooms, and family instances (doors, windows, furniture, columns, beams...) when the family exists in the template or the family library.
-- **Shapes (DirectShape):** roofs, stairs, railings, curtain panels and mullions, in-place families, MEP and any other modelled element, plus families missing from the older version. Same geometry, materials and category, with all parameters (built-in ones prefixed `BS_`). Doors and windows kept as shapes still cut their wall.
-- **Parameters:** project and shared parameters are recreated and filled, shared parameter GUIDs are kept. Project information.
-- **Views:** floor/ceiling/structural plans, sections, elevations, section callouts, drafting views, 3D and **camera (perspective) views** with eye position, direction, section box and crop region, view range, scale, detail level, visual style, hidden categories, view template (by name), view properties and render settings.
-- **Sun and location:** sun settings of each view, latitude/longitude, time zone and true north (project position), so sun paths and shadows match.
-- **Drawings:** text notes, detail lines (with line styles), filled regions, tags, room tags and detail components; sheets (number, name, title block, viewport positions); schedules (fields).
-- **Worksets:** by name, if the new project is workshared before rebuilding.
-
-### Known limits
-- **Not rebuilt:** dimensions, spot elevations, keynotes, revision clouds, legends, area plans, walkthroughs, links, groups (members are kept, ungrouped), sun path graphics, raster images. Each is listed in the report.
-- **Kept as shapes, not families:** stairs, railings, roofs, curtain panels and mullions, in-place families, and families missing from the older version's library. They look the same and keep their parameters, but cannot be edited as families.
-- **Size and time:** shapes are heavier than families, so the rebuilt file is larger (6.4 MB → 39 MB in testing). The test model took under 1 minute to export and under 1 minute to rebuild. Large projects take longer; pictures for the report stop after 10 minutes.
-- About 5 % of parameter values and special schedules (key schedules, note blocks) are not reproduced.
-- Structural models with Steel Connections can freeze Revit 2027 on open if SQL Server Express LocalDB is broken (a Revit installation issue).
-
-**Found a problem?** [Open an issue](https://github.com/khai65kdec-art/revit-backver/issues/new/choose) and attach the `*_report.json` file.
-
-### Tested
-2026-12-20, Revit 2027 → 2026, DynamoSampleModel (6.4 MB): 81 native, 227 shapes, 8 skipped, 7 failed (6 tags of property lines, 1 missing detail family); all 19 views rebuilt with crop regions, incl. 5 camera views, sun settings and site location; source file unchanged (same SHA256); PDF report 85 pages.
-
-### Unattended mode
-Create `%LOCALAPPDATA%\RevitBackVer\auto_<version>.json`, then start that Revit:
-- Export: `{"Mode":"export","Input":"D:\\a.rvt","Output":"D:\\a.rbk","Images":300}`
-- Rebuild: `{"Mode":"import","Input":"D:\\a.rbk","Output":"D:\\a_2026.rvt","FamilyLibrary":"C:\\ProgramData\\Autodesk\\RVT 2026\\Libraries\\English"}`
-
-Progress goes to `auto_status.txt` in the same folder.
-
-### Changes
-See [CHANGELOG.md](CHANGELOG.md).
-
-### Build
-Needs .NET SDK 8 and 10: `tools/build.sh` (or `tools/build.sh 2023 2025`). Source in `src/`, zips go to `releases/`.
-
-### Folder layout
-```
-Install.cmd      one-click install
-releases/        add-in zips, one per Revit version
-web/index.html   offline web tool
-src/             add-in source (C#)
-tools/           build and install scripts
-docs/            images
-Local/           your own test files and reports (ignored by git)
-```
-
-### Licence
-MIT, see [LICENSE](LICENSE). BackVer is written from scratch on the public Revit API. It contains no code, engine or files from revitdowngrade.com, rvtconvert.com or any other converter, and it is not affiliated with Autodesk. Revit is a trademark of Autodesk, Inc.
-
-### Support this project
-If BackVer saves you time, you can buy me a coffee:
-
-<img src="docs/donate-vietqr.png" width="200" alt="VietQR">
-
-| | |
-|---|---|
-| Bank | Military Commercial Joint Stock Bank (MB Bank) |
-| Account holder | NGUYEN SY KHAI |
-| Account number | 999262002 |
-| SWIFT code | MSCBVNVX |
-| Receiving currency | VND |
-
-If sending via Wise, please select VND as the receiving currency.
+### Good to know
+- Your original model is never changed, and nothing is uploaded.
+- Stairs, railings, roofs, curtain walls and missing families come back as **shapes**: same look and parameters, but not editable as families.
+- **Not kept:** dimensions, keynotes, legends, links, groups. [Full list](docs/DETAILS.md#known-limits)
+- **Check your walls:** in 1.0.0, walls with an edited profile, cut or attached to a roof can come back as plain rectangles, and the report does not say so.
+- Tested from Revit 2027 to 2026. Other versions are not tested yet.
 
 ---
 
 ## Tiếng Việt
 
-Mở model Revit 2027 bằng Revit 2026 (hoặc bản cũ hơn, thấp nhất 2022). BackVer dựng lại model trong Revit bản cũ, giữ tối đa nội dung, và xuất một báo cáo PDF ngắn cùng file Excel liệt kê mọi thứ không giữ được.
+### Cài đặt
+1. Bấm **Download**, chuột phải vào file zip > **Extract All**.
+2. Tắt Revit, bấm đúp **Install-BackVer**, không cần quyền admin.
+3. Mở Revit, nếu được hỏi thì chọn **Always Load**.
 
-**[⬇ Tải bản mới nhất](https://github.com/khai65kdec-art/revit-backver/releases/latest)** · Windows · Revit 2022–2027 · miễn phí, giấy phép MIT
+Cần Windows 10/11 và Revit 2022–2027, có cả bản mới lẫn bản cũ. File chưa ký số nên Windows có thể hỏi: bấm **More info** > **Run anyway**. Máy công ty có thể bị IT chặn.
 
-**Bắt đầu nhanh**
-1. Tải `BackVer_<version>.zip` ở mục [Releases](https://github.com/khai65kdec-art/revit-backver/releases/latest), giải nén, tắt Revit rồi bấm đúp **`Install.cmd`**. Add-in được cài cho mọi bản Revit 2022–2027 trên máy.
-2. Revit bản **mới**: mở model → tab **BackVer** → **1. Export** → lưu gói `.rbk`.
-3. Revit bản **cũ**: File → New → Project (template của bạn) → tab **BackVer** → **2. Rebuild** → chọn `.rbk`. Save As `.rvt`. Báo cáo `*_report.pdf` và `*_report.xlsx` nằm cạnh file.
+### Cách dùng
+1. **Revit bản mới:** mở model, tab **BackVer** > **1. Export**, lưu file `.rbk`.
+2. **Revit bản cũ:** tạo project mới từ template của bạn, tab **BackVer** > **2. Rebuild**, chọn file `.rbk`, rồi **Save As**.
+3. Đọc **báo cáo PDF và Excel** nằm cạnh file mới, trong đó liệt kê những gì không giữ được.
 
-> **Add-in chưa được ký số.** Windows SmartScreen có thể cảnh báo `Install.cmd`: bấm *More info* → *Run anyway*. Revit hỏi một lần về add-in chưa ký: bấm **Always Load**. Nếu Revit báo không nạp được DLL: chuột phải file zip đã tải → *Properties* → tích *Unblock*, rồi giải nén lại.
+### Cần biết
+- Model gốc không bị thay đổi, không có gì được tải lên mạng.
+- Cầu thang, lan can, mái, vách kính và family bị thiếu trở lại dưới dạng **hình khối**: giống hình, đủ thông số, nhưng không sửa như family được.
+- **Không giữ được:** dim, keynote, legend, link, group. [Danh sách đầy đủ](docs/DETAILS.md#tiếng-việt)
+- **Nhớ kiểm tra tường:** ở bản 1.0.0, tường đã sửa profile, bị cắt hoặc attach vào mái có thể trở lại thành hình chữ nhật thường mà báo cáo không ghi.
+- Đã test từ Revit 2027 xuống 2026. Các phiên bản khác chưa test.
 
-**Thử trong một phút:** dùng model mẫu có sẵn khi cài Revit, ví dụ `C:\ProgramData\Autodesk\RVT 2027\Dynamo\Samples\Data\DynamoSampleModel.rvt` (6.4 MB). Model mẫu thuộc về Autodesk nên không đính kèm ở đây.
+---
 
-**Giữ được:** level, grid, tường, sàn, trần, phòng, family (nếu có ở bản cũ) dạng gốc; các đối tượng còn lại giữ hình dạng, vật liệu và toàn bộ thông số; shared parameter (giữ GUID); mặt bằng, mặt cắt, mặt đứng, callout, drafting view, view 3D và camera render (vị trí mắt, phối cảnh, section box, crop), view range, tỷ lệ, kiểu hiển thị, ẩn/hiện category, view template, cài đặt render; sun settings, tọa độ địa lý, hướng bắc thực; text, detail line, filled region, tag, room tag, detail component; sheet, schedule; workset.
+## Problems / Gặp lỗi
+[Open an issue](../../issues/new/choose) and attach the `*_report.json` file. / [Tạo issue](../../issues/new/choose) và đính kèm file `*_report.json`.
 
-**Chưa giữ được:** kích thước (dim), cao độ điểm, keynote, revision cloud, legend, link, nhóm, ký hiệu sun path, ảnh raster; khoảng 5 % giá trị thông số. Cầu thang, lan can, mái, panel kính và family thiếu ở bản cũ được giữ dạng hình khối (giống hình, đủ thông số, nhưng không sửa như family được). File dựng lại nặng hơn (6.4 MB → 39 MB khi test). Tất cả đều có trong báo cáo.
+## Support / Ủng hộ
+If this tool saves you time, you can support the author by bank transfer:
 
-**Gặp lỗi?** [Tạo issue](https://github.com/khai65kdec-art/revit-backver/issues/new/choose) và đính kèm file `*_report.json`.
+Nếu công cụ này giúp ích cho bạn, bạn có thể ủng hộ tác giả qua chuyển khoản:
 
-**Bản quyền:** MIT. BackVer được viết mới hoàn toàn trên Revit API công khai, không dùng mã nguồn, lõi chuyển đổi hay file nào của revitdowngrade.com, rvtconvert.com hay công cụ khác, và không liên quan tới Autodesk.
+- **Bank Name:** Military Commercial Joint Stock Bank (MB Bank)
+- **Account Holder:** NGUYEN SY KHAI
+- **Account Number:** 999262002
+- **SWIFT Code:** MSCBVNVX
+- **Receiving Currency:** VND
 
-**Ủng hộ dự án:** quét mã VietQR ở trên, hoặc chuyển khoản MB Bank, chủ tài khoản NGUYEN SY KHAI, số tài khoản 999262002 (SWIFT MSCBVNVX, nhận VND; gửi qua Wise thì chọn VND).
+Note: If sending via Wise, please select VND as the receiving currency.
+
+Lưu ý: Nếu chuyển qua Wise, hãy chọn VND làm loại tiền nhận.
+
+<img src="docs/donate-vietqr.png" alt="VietQR NGUYEN SY KHAI 999262002" width="200">
+
+## License
+[MIT](LICENSE) © 2026 Nguyen Sy Khai. Not affiliated with Autodesk. Revit is a trademark of Autodesk, Inc.
