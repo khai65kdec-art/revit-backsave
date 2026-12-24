@@ -288,14 +288,11 @@ $("#fromVer").addEventListener("change", renderGuide); $("#toVer").addEventListe
 function renderGuide() {
   const from = +$("#fromVer").value, to = +$("#toVer").value, out = $("#guideOut");
   if (to >= from) { out.innerHTML = `<p class="err">The target must be older than the source.</p>`; return; }
-  const zip = v => `../releases/RevitBackVer_${v}.zip`;
   out.innerHTML = `
   <ol class="steps">
-    <li><b>Install the add-in</b>: close Revit and run <code>Install-BackVer</code> (it installs every Revit version it finds), or unzip manually:
-      <a class="btn ghost" href="${zip(from)}" download>Add-in cho Revit ${from}</a>
-      <a class="btn ghost" href="${zip(to)}" download>Add-in cho Revit ${to}</a><br>
-      <span class="note">Unzip into <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> and <code>...\\Addins\\${to}\\</code>
-      (you get <code>RevitBackVer.addin</code> and a <code>RevitBackVer</code> folder). Restart Revit and choose "Always Load".</span></li>
+    <li><b>Install the add-in</b>: close Revit and double-click <code>Install-BackVer</code> in the
+      <a href="https://github.com/khai65kdec-art/revit-backver/archive/refs/heads/download.zip">download</a>. It installs every Revit version it finds.
+      <span class="note">Start Revit and choose "Always Load" if it asks.</span></li>
     <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackVer</b> tab → <b>1. Export</b>, save the <code>.rbk</code> file.
       <span class="note">For a central model, open it with "Detach from Central".</span></li>
     <li><b>In Revit ${to}</b>: File → New → Project with your <b>company template</b> (ideally with your door/window/furniture families).
