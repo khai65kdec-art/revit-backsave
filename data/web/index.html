@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BackVer – Downgrade Revit files</title>
+<link rel="icon" href="favicon.png">
+<style>
+  :root { --bg:#fff; --ink:#111; --mute:#777; --line:#eaeaea; --soft:#f6f6f6; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111; --ink:#eee; --mute:#999; --line:#262626; --soft:#1a1a1a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:760px; margin:auto; padding:56px 24px 80px; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom:6px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; letter-spacing:-.01em; }
+  .lead { margin:0 0 36px; color:var(--mute); }
+  nav { display:flex; gap:22px; border-bottom:1px solid var(--line); margin-bottom:32px; }
+  nav button { border:0; background:none; color:var(--mute); padding:0 0 10px; font:inherit; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+  nav button.on { color:var(--ink); border-bottom-color:var(--ink); }
+  section { display:none; } section.on { display:block; }
+  h2 { font-size:15px; font-weight:600; margin:0 0 14px; }
+  h3 { font-size:14px; font-weight:600; margin:28px 0 10px; }
+  .drop { display:block; border:1px dashed #cfcfcf; border-radius:10px; padding:40px 16px; text-align:center; color:var(--mute); cursor:pointer; transition:border-color .15s; }
+  .drop.hover, .drop:hover { border-color:var(--ink); color:var(--ink); }
+  .drop input { display:none; }
+  .kv { display:grid; grid-template-columns:170px 1fr; gap:6px 16px; margin-top:24px; }
+  .kv div:nth-child(odd) { color:var(--mute); }
+  .big { font-size:28px; font-weight:600; }
+  .pill { display:inline-block; padding:0 8px; border-radius:999px; font-size:12px; border:1px solid currentColor; }
+  .p-native { color:var(--ok); } .p-geometry { color:var(--warn); } .p-skipped { color:var(--mute); } .p-failed { color:var(--bad); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin:24px 0; }
+  .stat { padding:14px 0; } .stat b { display:block; font-size:22px; font-weight:600; } .stat span { color:var(--mute); font-size:13px; }
+  select, input[type=search] { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .btn { display:inline-block; background:var(--ink); color:var(--bg); border:0; padding:8px 14px; border-radius:6px; font:inherit; cursor:pointer; text-decoration:none; }
+  .btn.ghost { background:none; color:var(--ink); border:1px solid var(--line); }
+  ol.steps { padding-left:20px; } ol.steps li { margin:12px 0; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 8px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mute); font-weight:500; position:sticky; top:0; background:var(--bg); }
+  .scroll { max-height:520px; overflow:auto; }
+  .note { color:var(--mute); font-size:13px; }
+  .warn { color:var(--mute); font-size:13px; margin-top:16px; }
+  .err { color:var(--bad); }
+  code { background:var(--soft); padding:1px 5px; border-radius:4px; font-size:13px; }
+  details { margin-top:28px; } summary { cursor:pointer; color:var(--mute); }
+  footer { margin-top:64px; padding-top:20px; border-top:1px solid var(--line); color:var(--mute); font-size:13px; }
+  .donate { display:flex; gap:24px; align-items:flex-start; flex-wrap:wrap; margin-top:14px; }
+  .donate img { width:180px; border-radius:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><img src="favicon.png" alt="" width="28" height="28"><h1>BackVer</h1></header>
+<p class="lead">Move a Revit model to an older version, keep as much as possible. Runs on your computer; nothing is uploaded.</p>
+<nav>
+  <button data-tab="check" class="on">Check</button>
+  <button data-tab="guide">Downgrade</button>
+  <button data-tab="package">Package</button>
+  <button data-tab="report">Report</button>
+</nav>
+<main>
+
+<!-- ============ 1. CHECK ============ -->
+<section id="check" class="on">
+  <div>
+    <h2>Which Revit version saved this file?</h2>
+    <label class="drop" id="rvtDrop">
+      <input type="file" id="rvtFile" accept=".rvt,.rfa,.rte,.rft">
+      Drop a <b>.rvt / .rfa / .rte / .rft</b> file here, or click to choose one.<br>
+      <span class="note">Only the file header is read, so even a 1 GB file takes a moment.</span>
+    </label>
+    <div id="rvtOut"></div>
+  </div>
+</section>
+
+<!-- ============ 2. GUIDE ============ -->
+<section id="guide">
+  <div>
+    <h2>Choose versions</h2>
+    <div class="row">
+      <label>File is saved in <select id="fromVer"></select></label>
+      <label>downgrade to <select id="toVer"></select></label>
+    </div>
+    <div id="guideOut"></div>
+  </div>
+  <div>
+    <details><summary>What is kept</summary>
+    <table>
+      <tr><th>Content</th><th>How it comes back in the older version</th></tr>
+      <tr><td>Levels, grids, basic walls, floors, ceilings, rooms</td><td><span class="pill p-native">native</span> real Revit elements with their types, layers, heights, offsets and parameters</td></tr>
+      <tr><td>Doors, windows, furniture, columns, beams, equipment...</td><td><span class="pill p-native">native</span> when the family is in the template or in the older version's family library, otherwise <span class="pill p-geometry">geometry</span></td></tr>
+      <tr><td>Roofs, stairs, railings, curtain walls, in-place families, MEP, any other modelled element</td><td><span class="pill p-geometry">geometry</span> DirectShape with the same shape, materials, category and all parameters (built-in ones prefixed <code>BS_</code>)</td></tr>
+      <tr><td>Project and shared parameters</td><td>Kept, including shared parameter GUIDs</td></tr>
+      <tr><td>Views</td><td>Plans, ceiling plans, sections, elevations, callouts, drafting views and 3D/camera views with eye position, perspective, section box, crop region, view range, scale, detail level, visual style, hidden categories, view template (by name) and render settings</td></tr>
+      <tr><td>Sun and location</td><td>Sun settings of each view, latitude/longitude, time zone and true north, so shadows and sun paths match</td></tr>
+      <tr><td>Drawings</td><td>Text notes, detail lines, filled regions, tags, room tags and detail components; sheets with title blocks and viewports; schedules with their fields</td></tr>
+      <tr><td>Worksets</td><td>Kept by name when worksharing is enabled in the new project before rebuilding</td></tr>
+      <tr><td>Dimensions, spot elevations, keynotes, legends, links, groups</td><td><span class="pill p-failed">not transferred</span> each one listed in the PDF report with a picture</td></tr>
+    </table>
+    <p class="warn" style="margin-top:14px">No tool can keep 100%: features that exist only in the newer version have no place in the older one. BackVer never drops anything silently: every element is in the report with its status and reason, and can be exported to CSV.</p></details>
+  </div>
+</section>
+
+<!-- ============ 3. PACKAGE ============ -->
+<section id="package">
+  <div>
+    <h2>Inspect a .rbk package</h2>
+    <label class="drop" id="rbkDrop">
+      <input type="file" id="rbkFile" accept=".rbk,.zip">
+      Drop a <b>.rbk</b> file (made by the "1. Export" button) here.
+    </label>
+    <div id="rbkOut"></div>
+  </div>
+</section>
+
+<!-- ============ 4. REPORT ============ -->
+<section id="report">
+  <div>
+    <h2>Report after rebuilding</h2>
+    <label class="drop" id="repDrop">
+      <input type="file" id="repFile" accept=".json">
+      Drop the <b>*_report.json</b> file (next to the rebuilt .rvt) here. The version with pictures is the <b>*_report.pdf</b> in the same folder.
+    </label>
+    <div id="repOut"></div>
+  </div>
+</section>
+</main>
+<footer>
+  BackVer · MIT licence · independent project, not affiliated with Autodesk. No code from other downgrade services is used.
+  <details>
+    <summary>Support this project</summary>
+    <div class="donate">
+      <img src="../docs/donate-vietqr.png" alt="VietQR code for the account below">
+      <div class="kv" style="margin:0;grid-template-columns:130px 1fr">
+        <div>Bank</div><div>Military Commercial Joint Stock Bank (MB Bank)</div>
+        <div>Account holder</div><div>NGUYEN SY KHAI</div>
+        <div>Account number</div><div>999262002</div>
+        <div>SWIFT</div><div>MSCBVNVX</div>
+        <div>Currency</div><div>VND (with Wise, choose VND as the receiving currency)</div>
+      </div>
+    </div>
+  </details>
+</footer>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const VERSIONS = [2027, 2026, 2025, 2024, 2023, 2022];
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+function showTab(id) {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === id));
+  document.querySelectorAll("section").forEach(x => x.classList.toggle("on", x.id === id));
+}
+
+function wireDrop(dropSel, inputSel, handler) {
+  const d = $(dropSel), inp = $(inputSel);
+  inp.addEventListener("change", () => inp.files[0] && handler(inp.files[0]));
+  d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("hover"); });
+  d.addEventListener("dragleave", () => d.classList.remove("hover"));
+  d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("hover"); e.dataTransfer.files[0] && handler(e.dataTransfer.files[0]); });
+}
+
+// =====================================================================
+// 1. Read Revit version from the OLE compound file (BasicFileInfo stream)
+// =====================================================================
+async function readRange(file, off, len) { return new DataView(await file.slice(off, off + len).arrayBuffer()); }
+
+async function readCfbStream(file, wanted) {
+  const h = await readRange(file, 0, 512);
+  if (h.getUint32(0, true) !== 0xE011CFD0 || h.getUint32(4, true) !== 0xE11AB1A1) throw new Error("Not a Revit file (no OLE signature).");
+  const secSize = 1 << h.getUint16(30, true), miniSize = 1 << h.getUint16(32, true);
+  const nFat = h.getUint32(44, true), dirStart = h.getUint32(48, true), miniCutoff = h.getUint32(56, true);
+  const miniFatStart = h.getUint32(60, true), nMiniFat = h.getUint32(64, true);
+  let difatStart = h.getUint32(68, true), nDifat = h.getUint32(72, true);
+  const secOff = s => (s + 1) * secSize;
+  const ENDCHAIN = 0xFFFFFFFE;
+
+  // FAT sector list from DIFAT
+  const fatSecs = [];
+  for (let i = 0; i < 109 && fatSecs.length < nFat; i++) fatSecs.push(h.getUint32(76 + i * 4, true));
+  while (fatSecs.length < nFat && nDifat-- > 0 && difatStart < ENDCHAIN) {
+    const d = await readRange(file, secOff(difatStart), secSize);
+    const per = secSize / 4 - 1;
+    for (let i = 0; i < per && fatSecs.length < nFat; i++) fatSecs.push(d.getUint32(i * 4, true));
+    difatStart = d.getUint32(per * 4, true);
+  }
+  const fatCache = new Map();
+  async function fatNext(s) {
+    const per = secSize / 4, idx = Math.floor(s / per);
+    if (!fatCache.has(idx)) fatCache.set(idx, await readRange(file, secOff(fatSecs[idx]), secSize));
+    return fatCache.get(idx).getUint32((s % per) * 4, true);
+  }
+  async function chain(start, maxBytes) {
+    const out = [];
+    for (let s = start, n = 0; s < ENDCHAIN && n * secSize < maxBytes; n++) { out.push(s); s = await fatNext(s); }
+    return out;
+  }
+  async function readChain(start, size) {
+    const secs = await chain(start, size), buf = new Uint8Array(secs.length * secSize);
+    for (let i = 0; i < secs.length; i++) buf.set(new Uint8Array((await readRange(file, secOff(secs[i]), secSize)).buffer), i * secSize);
+    return buf.subarray(0, size);
+  }
+
+  // Directory: scan until the wanted entry is found
+  let root = null, found = null;
+  for (let s = dirStart, guard = 0; s < ENDCHAIN && guard < 20000 && !found; guard++) {
+    const d = await readRange(file, secOff(s), secSize);
+    for (let o = 0; o < secSize; o += 128) {
+      const nameLen = d.getUint16(o + 64, true), type = d.getUint8(o + 66);
+      if (!nameLen) continue;
+      let name = ""; for (let i = 0; i < nameLen / 2 - 1; i++) name += String.fromCharCode(d.getUint16(o + i * 2, true));
+      const e = { name, type, start: d.getUint32(o + 116, true), size: d.getUint32(o + 120, true) };
+      if (type === 5) root = e;
+      if (type === 2 && name === wanted) { found = e; break; }
+    }
+    s = await fatNext(s);
+  }
+  if (!found) return null;
+  if (found.size >= miniCutoff) return readChain(found.start, found.size);
+
+  // Mini stream
+  const miniFat = new DataView((await readChain(miniFatStart, nMiniFat * secSize)).buffer);
+  const miniStream = await readChain(root.start, root.size);
+  const out = new Uint8Array(Math.ceil(found.size / miniSize) * miniSize);
+  for (let s = found.start, i = 0; s < ENDCHAIN && i * miniSize < found.size; i++) {
+    out.set(miniStream.subarray(s * miniSize, (s + 1) * miniSize), i * miniSize);
+    s = miniFat.getUint32(s * 4, true);
+  }
+  return out.subarray(0, found.size);
+}
+
+function parseBasicFileInfo(bytes) {
+  // The stream mixes binary fields with UTF-16LE text; decode both ways and search.
+  const u16 = new TextDecoder("utf-16le").decode(bytes.byteOffset % 2 ? bytes.slice() : bytes);
+  const u16b = new TextDecoder("utf-16le").decode(bytes.slice(1));
+  const txt = u16 + "\n" + u16b + "\n" + new TextDecoder("latin1").decode(bytes);
+  const get = re => { const m = txt.match(re); return m ? m[1].trim() : null; };
+  return {
+    version: get(/Format:\s*(\d{4})/) || get(/Autodesk Revit (?:Architecture |Structure |MEP )?(\d{4})/),
+    build: get(/Build:[ \t]*([^\r\n\u0000]+)/),
+    worksharing: get(/Worksharing:[ \t]*([^\r\n\u0000]+)/),
+    username: get(/Username:[ \t]*([^\r\n\u0000]*)/),
+    central: get(/Central Model Path:[ \t]*([^\r\n\u0000]*)/),
+    locale: get(/Locale when saved:[ \t]*([^\r\n\u0000]*)/),
+  };
+}
+
+wireDrop("#rvtDrop", "#rvtFile", async f => {
+  const out = $("#rvtOut");
+  out.innerHTML = '<p class="note">Reading…</p>';
+  try {
+    const bytes = await readCfbStream(f, "BasicFileInfo");
+    if (!bytes) throw new Error("BasicFileInfo not found in this file.");
+    const i = parseBasicFileInfo(bytes);
+    const v = i.version ? +i.version : null;
+    let advice = "";
+    if (v) {
+      advice = v <= 2022
+        ? `<p>Saved in ${v}: it opens in Revit ${v} and later, no downgrade needed.</p>`
+        : `<p><a class="btn" href="#" id="goGuide">Downgrade this file →</a></p>`;
+    }
+    out.innerHTML = `
+      <div class="kv">
+        <div>File</div><div>${esc(f.name)} <span class="note">(${(f.size / 1048576).toFixed(1)} MB)</span></div>
+        <div>Saved with Revit</div><div class="big">${v ? esc(v) : "Unknown"}</div>
+        <div>Build</div><div>${esc(i.build || "–")}</div>
+        <div>Worksharing</div><div>${esc(i.worksharing || "–")}</div>
+        <div>Central model</div><div>${esc(i.central || "–")}</div>
+        <div>Saved by</div><div>${esc(i.username || "–")}</div>
+      </div>${advice}`;
+    const g = $("#goGuide");
+    if (g) g.addEventListener("click", e => { e.preventDefault(); $("#fromVer").value = v; $("#toVer").value = Math.max(2022, v - 1); renderGuide(); showTab("guide"); });
+  } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+});
+
+// =====================================================================
+// 2. Guide
+// =====================================================================
+for (const v of VERSIONS) { $("#fromVer").add(new Option(v, v)); $("#toVer").add(new Option(v, v)); }
+$("#fromVer").value = 2025; $("#toVer").value = 2023;
+$("#fromVer").addEventListener("change", renderGuide); $("#toVer").addEventListener("change", renderGuide);
+
+function renderGuide() {
+  const from = +$("#fromVer").value, to = +$("#toVer").value, out = $("#guideOut");
+  if (to >= from) { out.innerHTML = `<p class="err">The target must be older than the source.</p>`; return; }
+  const zip = v => `../releases/RevitBackVer_${v}.zip`;
+  out.innerHTML = `
+  <ol class="steps">
+    <li><b>Install the add-in</b>: close Revit and run <code>Install-BackVer</code> (it installs every Revit version it finds), or unzip manually:
+      <a class="btn ghost" href="${zip(from)}" download>Add-in cho Revit ${from}</a>
+      <a class="btn ghost" href="${zip(to)}" download>Add-in cho Revit ${to}</a><br>
+      <span class="note">Unzip into <code>%AppData%\\Autodesk\\Revit\\Addins\\${from}\\</code> and <code>...\\Addins\\${to}\\</code>
+      (you get <code>RevitBackVer.addin</code> and a <code>RevitBackVer</code> folder). Restart Revit and choose "Always Load".</span></li>
+    <li><b>In Revit ${from}</b>: open the original file, go to the <b>BackVer</b> tab → <b>1. Export</b>, save the <code>.rbk</code> file.
+      <span class="note">For a central model, open it with "Detach from Central".</span></li>
+    <li><b>In Revit ${to}</b>: File → New → Project with your <b>company template</b> (ideally with your door/window/furniture families).
+      To keep worksets, turn on Collaborate → Worksharing first.</li>
+    <li><b>BackVer</b> tab → <b>2. Rebuild</b>, choose the <code>.rbk</code> file.
+      When asked, choose the <b>Revit ${to}</b> family library folder (for example <code>C:\\ProgramData\\Autodesk\\RVT ${to}\\Libraries</code>) so families come back as real families.</li>
+    <li>When it finishes, <b>Save As</b> a <code>.rvt</code>. Read <code>*_report.pdf</code>, or open <code>*_report.json</code> in tab "4. Result report" to filter and export CSV.</li>
+  </ol>`;
+}
+renderGuide();
+
+// =====================================================================
+// 3. Package viewer (.rbk = zip with model.json)
+// =====================================================================
+async function zipEntry(file, wantedName) {
+  const tailLen = Math.min(file.size, 65557 + 22);
+  const tail = await readRange(file, file.size - tailLen, tailLen);
+  let eocd = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("The .rbk file is damaged (cannot read the zip).");
+  const cdSize = tail.getUint32(eocd + 12, true), cdOff = tail.getUint32(eocd + 16, true), count = tail.getUint16(eocd + 10, true);
+  const cd = await readRange(file, cdOff, cdSize);
+  let p = 0, found = null, geomCount = 0;
+  for (let n = 0; n < count; n++) {
+    const method = cd.getUint16(p + 10, true), csize = cd.getUint32(p + 20, true);
+    const nameLen = cd.getUint16(p + 28, true), extra = cd.getUint16(p + 30, true), comment = cd.getUint16(p + 32, true);
+    const local = cd.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLen));
+    if (name.startsWith("geom/")) geomCount++;
+    if (name === wantedName) found = { method, csize, local };
+    p += 46 + nameLen + extra + comment;
+  }
+  if (!found) throw new Error(wantedName + " is missing from the package.");
+  const lh = await readRange(file, found.local, 30);
+  const dataOff = found.local + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+  const blob = file.slice(dataOff, dataOff + found.csize);
+  const stream = found.method === 8 ? blob.stream().pipeThrough(new DecompressionStream("deflate-raw")) : blob.stream();
+  return { text: await new Response(stream).text(), geomCount };
+}
+
+wireDrop("#rbkDrop", "#rbkFile", async f => {
+  const out = $("#rbkOut");
+  out.innerHTML = '<p class="note">Reading…</p>';
+  try {
+    const { text, geomCount } = await zipEntry(f, "model.json");
+    const m = JSON.parse(text.replace(/^\uFEFF/, ""));
+    const n = a => (a || []).length;
+    const native = (a) => (a || []).filter(x => x.NativeOk).length;
+    const rows = [
+      ["Level", n(m.Levels), "native"], ["Grid", n(m.Grids), "native"],
+      ["Walls", n(m.Walls), `${native(m.Walls)} native, the rest as geometry`],
+      ["Floors / ceilings", n(m.Slabs), `${native(m.Slabs)} native, the rest as geometry`],
+      ["Family instance", n(m.Instances), `${native(m.Instances)} can be native (if the family exists in the older version)`],
+      ["Rooms", n(m.Rooms), "native"], ["Other elements", n(m.Others), "geometry"], ["2D items", n(m.Annotations), "native"],
+      ["View", n(m.Views), ""], ["Sheet", n(m.Sheets), ""], ["Schedule", n(m.Schedules), ""],
+      ["Materials", n(m.Materials), ""], ["Wall/floor/ceiling types", n(m.HostTypes), ""],
+    ];
+    out.innerHTML = `
+      <div class="kv">
+        <div>Source file</div><div>${esc(m.SourceFile)}</div>
+        <div>Exported from Revit</div><div class="big">${esc(m.SourceRevitVersion)}</div>
+        <div>Exported at</div><div>${esc(m.ExportedAt)}</div>
+        <div>Elements with geometry</div><div>${geomCount}</div>
+      </div>
+      <h3>Contents</h3>
+      <table><tr><th>Content</th><th>Count</th><th>Rebuilt as</th></tr>
+      ${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="note">${esc(r[2])}</td></tr>`).join("")}</table>
+      ${notMigratedTable(m.NotMigrated)}`;
+  } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+});
+
+function notMigratedTable(list) {
+  if (!list || !list.length) return "";
+  return `<h3>Not transferred (2D items, links, groups…)</h3>
+    <table><tr><th>Category</th><th>Count</th></tr>
+    ${list.map(c => `<tr><td>${esc(c.Category)}</td><td>${c.Count}</td></tr>`).join("")}</table>`;
+}
+
+// =====================================================================
+// 4. Report viewer
+// =====================================================================
+let report = null;
+wireDrop("#repDrop", "#repFile", async f => {
+  const out = $("#repOut");
+  try {
+    report = JSON.parse((await f.text()).replace(/^\uFEFF/, ""));
+    const cats = [...new Set(report.Items.map(i => i.Category))].sort();
+    out.innerHTML = `
+      <div class="kv">
+        <div>Source file</div><div>${esc(report.SourceFile)}</div>
+        <div>Revit</div><div>${esc(report.SourceRevitVersion)} → <b>${esc(report.TargetRevitVersion)}</b></div>
+      </div>
+      <div class="stats" style="margin:16px 0">
+        <div class="stat"><b style="color:var(--ok)">${report.Native}</b><span>Rebuilt natively</span></div>
+        <div class="stat"><b style="color:var(--warn)">${report.Geometry}</b><span>Kept as shapes</span></div>
+        <div class="stat"><b>${report.Skipped}</b><span>Skipped</span></div>
+        <div class="stat"><b style="color:var(--bad)">${report.Failed}</b><span>Not rebuilt</span></div>
+        <div class="stat"><b>${report.ParamsSet}</b><span>Parameter values written (failed ${report.ParamsFailed})</span></div>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <select id="fStatus"><option value="">All statuses</option><option>native</option><option>geometry</option><option>skipped</option><option>failed</option></select>
+        <select id="fCat"><option value="">All categories</option>${cats.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+        <input type="search" id="fText" placeholder="Search name, ID, note…">
+        <button class="btn" id="csvBtn">Download CSV</button>
+        <span class="note" id="fCount"></span>
+      </div>
+      <div class="scroll"><table><thead><tr><th>Old ID</th><th>Category</th><th>Family / Type</th><th>Level</th><th>Location (mm)</th><th>Status</th><th>New ID</th><th>Note</th></tr></thead><tbody id="rows"></tbody></table></div>
+      ${report.Lost && report.Lost.length ? lostTable(report.Lost) : notMigratedTable(report.NotMigrated)}
+      <details style="margin-top:14px"><summary>Log</summary><pre class="note">${esc((report.Log || []).join("\n"))}</pre></details>`;
+    ["#fStatus", "#fCat", "#fText"].forEach(s => $(s).addEventListener("input", renderRows));
+    $("#csvBtn").addEventListener("click", downloadCsv);
+    renderRows();
+  } catch (e) { out.innerHTML = `<p class="err">Cannot read the report: ${esc(e.message)}</p>`; }
+});
+
+function filtered() {
+  const st = $("#fStatus").value, cat = $("#fCat").value, q = $("#fText").value.trim().toLowerCase();
+  return report.Items.filter(i => (!st || i.Status === st) && (!cat || i.Category === cat) &&
+    (!q || `${i.SourceId} ${i.Name} ${i.Note} ${i.NewId}`.toLowerCase().includes(q)));
+}
+
+function renderRows() {
+  const list = filtered(), shown = list.slice(0, 2000);
+  $("#rows").innerHTML = shown.map(i => `<tr><td>${i.SourceId}</td><td>${esc(i.Category)}</td><td>${esc(famType(i))}</td><td>${esc(i.LevelName)}</td><td class="note">${xyz(i.Center)}</td>
+    <td><span class="pill p-${esc(i.Status)}">${esc(i.Status)}</span></td><td>${i.NewId >= 0 ? i.NewId : ""}</td><td class="note">${esc(i.Note)}</td></tr>`).join("");
+  $("#fCount").textContent = `${list.length} rows` + (list.length > shown.length ? ` (showing ${shown.length}, the CSV has all)` : "");
+}
+
+function famType(i) { return [i.Family, i.Type].filter(Boolean).join(" : ") || i.Name || ""; }
+function xyz(c) { return c ? c.map(v => Math.round(v * 304.8)).join(", ") : ""; }
+
+function lostTable(list) {
+  if (!list || !list.length) return "";
+  const shown = list.slice(0, 2000);
+  return `<h3>Not transferred: ${list.length} items</h3><p class="note">Pictures of each item are in the PDF report.</p>
+    <div class="scroll"><table><thead><tr><th>ID</th><th>Category</th><th>Family / Type</th><th>View</th><th>Level</th><th>Location (mm)</th><th>Reason</th></tr></thead><tbody>
+    ${shown.map(l => `<tr><td>${l.Id}</td><td>${esc(l.Category)}</td><td>${esc(famType(l))}</td><td>${esc(l.View)}</td><td>${esc(l.LevelName)}</td><td class="note">${xyz(l.Center)}</td><td class="note">${esc(l.Reason)}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+function downloadCsv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [["SourceId", "UniqueId", "Category", "Family", "Type", "Name", "Level", "X_mm", "Y_mm", "Z_mm", "Status", "NewId", "Note"].join(",")]
+    .concat(filtered().map(i => [i.SourceId, q(i.UniqueId), q(i.Category), q(i.Family), q(i.Type), q(i.Name), q(i.LevelName), ...(i.Center ? i.Center.map(v => Math.round(v * 304.8)) : ["", "", ""]), i.Status, i.NewId, q(i.Note)].join(",")))
+    .concat((report.Lost || []).map(l => [l.Id, q(l.UniqueId), q(l.Category), q(l.Family), q(l.Type), q(l.Name), q(l.LevelName), ...(l.Center ? l.Center.map(v => Math.round(v * 304.8)) : ["", "", ""]), "lost", -1, q((l.View ? "View: " + l.View + ". " : "") + l.Reason)].join(",")));
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = (report.SourceFile || "report").replace(/\.\w+$/, "") + "_backver.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+</script>
+</body>
+</html>
